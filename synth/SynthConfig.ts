@@ -216,6 +216,11 @@ export interface ChipWave extends BeepBoxOption {
     extraSampleDetune?: number;
     rootKey?: number;
     sampleRate?: number;
+    // ViberBox (vogais): quando o link do sample tem a opção "v4", o áudio é dividido em
+    // partes iguais (uma por vogal) e cada nota toca a vogal da sua altura, como num chromatic.
+    // Nenhum outro sample tem esses campos, então eles não mudam nada nos instrumentos antigos.
+    vowelCount?: number;
+    vowelSamples?: Float32Array[];
 }
 
 export interface OperatorWave extends BeepBoxOption {
@@ -400,6 +405,27 @@ export async function startLoadingSample(url: string, chipWaveIndex: number, pre
 	chipWave.samples = integratedSamples;
 	rawChipWave.samples = samples;
 	rawRawChipWave.samples = samples;
+	// ViberBox (vogais): divide o áudio em partes iguais, uma por vogal.
+	// A primeira vogal vira o "sample principal", para a afinação, o desenho da onda e os
+	// controles de loop enxergarem o tamanho de uma vogal só.
+	const vowelCount: number = chipWave.vowelCount || 0;
+	if (vowelCount > 1) {
+	    const allSamples: number[] = Array.from(audioBuffer.getChannelData(0));
+	    const segmentLength: number = Math.floor(allSamples.length / vowelCount);
+	    const rawVowels: Float32Array[] = [];
+	    const integratedVowels: Float32Array[] = [];
+	    for (let vowel: number = 0; vowel < vowelCount; vowel++) {
+		const segment: Float32Array = centerWave(allSamples.slice(vowel * segmentLength, (vowel + 1) * segmentLength));
+		rawVowels.push(segment);
+		integratedVowels.push(performIntegral(segment));
+	    }
+	    chipWave.samples = integratedVowels[0];
+	    chipWave.vowelSamples = integratedVowels;
+	    rawChipWave.samples = rawVowels[0];
+	    rawChipWave.vowelSamples = rawVowels;
+	    rawRawChipWave.samples = rawVowels[0];
+	    rawRawChipWave.vowelSamples = rawVowels;
+	}
 	if (rawLoopOptions["isUsingAdvancedLoopControls"]) {
 	    presetSettings["chipWaveLoopStart"] = rawLoopOptions["chipWaveLoopStart"] != null ? rawLoopOptions["chipWaveLoopStart"] : 0;
 	    presetSettings["chipWaveLoopEnd"] = rawLoopOptions["chipWaveLoopEnd"] != null ? rawLoopOptions["chipWaveLoopEnd"] : samples.length - 1;

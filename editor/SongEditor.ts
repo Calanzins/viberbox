@@ -11,7 +11,7 @@ import { CustomChipPrompt } from "./CustomChipPrompt";
 import { CustomFilterPrompt } from "./CustomFilterPrompt";
 import { InstrumentExportPrompt } from "./InstrumentExportPrompt";
 import { InstrumentImportPrompt } from "./InstrumentImportPrompt";
-import { EditorConfig, isMobile, prettyNumber, Preset, PresetCategory } from "./EditorConfig";
+import { EditorConfig, isMobile, prettyNumber, Preset, PresetCategory, cookieVoice, cookieVoiceSampleLink } from "./EditorConfig";
 import { EuclideanRhythmPrompt } from "./EuclidgenRhythmPrompt";
 import { ExportPrompt } from "./ExportPrompt";
 import "./Layout"; // Imported here for the sake of ensuring this code is transpiled early.
@@ -75,6 +75,9 @@ function buildHeaderedOptions(header: string, menu: HTMLSelectElement, items: Re
     }
     return menu;
 }
+
+// ViberBox (Cookie): chave usada para lembrar, entre o recarregamento, qual instrumento pediu o Cookie.
+const pendingCookiePresetKey: string = "viberboxPendingCookiePreset";
 
 function buildPresetOptions(isNoise: boolean, idSet: string): HTMLSelectElement {
     const menu: HTMLSelectElement = select({ id: idSet, class: "presetSelect"});
@@ -1517,6 +1520,9 @@ export class SongEditor {
         window.addEventListener("resize", this.whenUpdated);
         window.requestAnimationFrame(this.updatePlayButton);
         window.requestAnimationFrame(this._animate);
+        // ViberBox (Cookie): se a página foi recarregada para adicionar o Cookie, aplica ele quando o
+        // áudio terminar de carregar (aí o editor já terminou de abrir a música e não desfaz a troca).
+        sampleLoadEvents.addEventListener("sampleloaded", this._applyPendingCookiePreset);
 
         if (!("share" in navigator)) {
             //this._fileMenu.removeChild(this._fileMenu.querySelector("[value='shareUrl']")!);
@@ -5296,9 +5302,13 @@ export class SongEditor {
     private _randomPreset(): void {
         const isNoise: boolean = this.doc.song.getChannelIsNoise(this.doc.channel);
         let presetValue: number = pickRandomPresetValue(isNoise,this.doc.prefs.rollNoveltyPresets)
+        // ViberBox (Cookie): se sortear o Cookie sem o sample na música, sorteia de novo em vez de recarregar a página.
+        for (let tries: number = 0; tries < 20 && presetValue == cookieVoice.presetId && !this._songHasCookieVoice(); tries++) {
+            presetValue = pickRandomPresetValue(isNoise, this.doc.prefs.rollNoveltyPresets);
+        }
 
         if (presetValue > 0) {
-            this.doc.record(new ChangePreset(this.doc, presetValue));
+            this._setPreset(String(presetValue)); // ViberBox: passa pela checagem do Cookie
         } else if (presetValue == -1) { //no tag results
             alert("Either you are using incompatible tags, or you are using a tag combination that no preset has. \n\nPlease double check your tag combination.")
         } else if (presetValue == -2) { //incorrect tag
@@ -5312,7 +5322,7 @@ export class SongEditor {
         let presetValue: number = pickNextPresetValue(isNoise,this.doc.prefs.rollNoveltyPresets)
 
         if (presetValue > 0) {
-            this.doc.record(new ChangePreset(this.doc, presetValue));
+            this._setPreset(String(presetValue)); // ViberBox: passa pela checagem do Cookie
         } else if (presetValue == -1) { //no results
             alert("One or more of the tags you entered doesn't exist. \nPlease double check your spelling. \n\nIf you don't know what tags exist, check the tag list in the description below.")
         } else if (presetValue == -2) { //incorrect tag
@@ -5409,9 +5419,82 @@ export class SongEditor {
                     break;
             }
             this.doc.notifier.changed();
+        } else if (parseInt(preset) == cookieVoice.presetId && !this._songHasCookieVoice()) {
+            this._addCookieVoiceAndReload();
         } else {
             this.doc.record(new ChangePreset(this.doc, parseInt(preset)));
         }
+    }
+
+    // ViberBox (Cookie): o Cookie só funciona se a música tiver o sample dele carregado.
+    private _songHasCookieVoice(): boolean {
+        for (let i: number = Config.firstIndexForSamplesInChipWaveList; i < Config.chipWaves.length; i++) {
+            const chipWave = Config.chipWaves[i];
+            if (chipWave.name == cookieVoice.name && chipWave.vowelCount != undefined && chipWave.vowelCount > 1) return true;
+        }
+        return false;
+    }
+
+    // ViberBox (Cookie): o áudio do Cookie já terminou de carregar (as vogais só existem depois disso).
+    private _cookieVoiceIsLoaded(): boolean {
+        for (let i: number = Config.firstIndexForSamplesInChipWaveList; i < Config.chipWaves.length; i++) {
+            const chipWave = Config.chipWaves[i];
+            if (chipWave.name == cookieVoice.name && chipWave.vowelSamples != undefined) return true;
+        }
+        return false;
+    }
+
+    // ViberBox (Cookie): acrescenta o sample do Cookie no FIM da lista de samples da música (no fim,
+    // para os samples que já existem não mudarem de posição), anota qual instrumento pediu o Cookie
+    // e recarrega a página, igual ao botão Okay da janela Add Samples. Ao abrir de novo, o
+    // _applyPendingCookiePreset aplica o Cookie nesse instrumento.
+    private _addCookieVoiceAndReload(): void {
+        const sampleLinks: string[] = EditorConfig.customSamples != null ? EditorConfig.customSamples.slice() : [];
+        sampleLinks.push(cookieVoiceSampleLink());
+        EditorConfig.customSamples = sampleLinks;
+        Config.willReloadForCustomSamples = true;
+        try {
+            window.sessionStorage.setItem(pendingCookiePresetKey, JSON.stringify({
+                channel: this.doc.channel,
+                instrument: this.doc.getCurrentInstrument(),
+            }));
+        } catch (error) {
+            // Sem sessionStorage o sample é adicionado do mesmo jeito; só falta escolher o Cookie no menu.
+        }
+        window.location.hash = this.doc.song.toBase64String();
+        // Recarregar rápido demais deixa a página presa (mesmo cuidado do AddSamplesPrompt).
+        setTimeout(() => { location.reload(); }, 50);
+    }
+
+    // ViberBox (Cookie): depois do recarregamento, aplica o Cookie no instrumento que pediu.
+    // Roda a cada sample carregado; só age quando há um pedido anotado e o Cookie já está pronto.
+    private _applyPendingCookiePreset = (): void => {
+        let pending: { channel: number, instrument: number } | null = null;
+        try {
+            const text: string | null = window.sessionStorage.getItem(pendingCookiePresetKey);
+            if (text != null) pending = JSON.parse(text);
+        } catch (error) {
+            pending = null;
+        }
+        if (pending == null) {
+            sampleLoadEvents.removeEventListener("sampleloaded", this._applyPendingCookiePreset);
+            return;
+        }
+        if (!this._cookieVoiceIsLoaded()) return; // espera o próximo sample terminar de carregar
+        sampleLoadEvents.removeEventListener("sampleloaded", this._applyPendingCookiePreset);
+        try {
+            window.sessionStorage.removeItem(pendingCookiePresetKey);
+        } catch (error) {
+            // Se não der para apagar, o pedido só é ignorado na próxima vez (o Cookie já estará aplicado).
+        }
+        const channel = this.doc.song.channels[pending.channel];
+        if (channel == undefined || pending.instrument >= channel.instruments.length) return;
+        if (this.doc.song.getChannelIsNoise(pending.channel) || this.doc.song.getChannelIsMod(pending.channel)) return;
+        this.doc.selection.setChannelBar(pending.channel, this.doc.bar);
+        this.doc.viewedInstrument[pending.channel] = pending.instrument;
+        this.doc.record(new ChangePreset(this.doc, cookieVoice.presetId));
+        // Fora de um clique ninguém redesenha a tela sozinho, então avisa o editor aqui.
+        this.doc.notifier.notifyWatchers();
     }
 
     private _whenSetFeedbackType = (): void => {

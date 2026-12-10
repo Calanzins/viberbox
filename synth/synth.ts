@@ -1,6 +1,6 @@
 // Copyright (c) 2012-2022 John Nesky and contributing authors, distributed under the MIT license, see accompanying the LICENSE.md file.
 
-import { startLoadingSample, sampleLoadingState, SampleLoadingState, sampleLoadEvents, SampleLoadedEvent, SampleLoadingStatus, loadBuiltInSamples, Dictionary, DictionaryArray, toNameMap, FilterType, SustainType, EnvelopeType, InstrumentType, EffectType, EnvelopeComputeIndex, Transition, Unison, Chord, Vibrato, Envelope, AutomationTarget, Config, getDrumWave, drawNoiseSpectrum, getArpeggioPitchIndex, performIntegralOld, getPulseWidthRatio, effectsIncludeTransition, effectsIncludeChord, effectsIncludePitchShift, effectsIncludeDetune, effectsIncludeVibrato, effectsIncludeNoteFilter, effectsIncludeDistortion, effectsIncludeBitcrusher, effectsIncludePanning, effectsIncludeChorus, effectsIncludeEcho, effectsIncludeReverb, effectsIncludeNoteRange, effectsIncludeRingModulation, effectsIncludeGranular, OperatorWave, LFOEnvelopeTypes, RandomEnvelopeTypes, GranularEnvelopeType, calculateRingModHertz, effectsIncludePhaser, effectsIncludeInvertWave } from "./SynthConfig";
+import { ChipWave, startLoadingSample, sampleLoadingState, SampleLoadingState, sampleLoadEvents, SampleLoadedEvent, SampleLoadingStatus, loadBuiltInSamples, Dictionary, DictionaryArray, toNameMap, FilterType, SustainType, EnvelopeType, InstrumentType, EffectType, EnvelopeComputeIndex, Transition, Unison, Chord, Vibrato, Envelope, AutomationTarget, Config, getDrumWave, drawNoiseSpectrum, getArpeggioPitchIndex, performIntegralOld, getPulseWidthRatio, effectsIncludeTransition, effectsIncludeChord, effectsIncludePitchShift, effectsIncludeDetune, effectsIncludeVibrato, effectsIncludeNoteFilter, effectsIncludeDistortion, effectsIncludeBitcrusher, effectsIncludePanning, effectsIncludeChorus, effectsIncludeEcho, effectsIncludeReverb, effectsIncludeNoteRange, effectsIncludeRingModulation, effectsIncludeGranular, OperatorWave, LFOEnvelopeTypes, RandomEnvelopeTypes, GranularEnvelopeType, calculateRingModHertz, effectsIncludePhaser, effectsIncludeInvertWave } from "./SynthConfig";
 import { Preset, EditorConfig } from "../editor/EditorConfig";
 import { scaleElementsByFactor, inverseRealFourierTransform } from "./FFT";
 import { Deque } from "./Deque";
@@ -6725,6 +6725,7 @@ export class Song {
         let presetChipWaveStartOffset: number | null = null;
         let presetChipWaveLoopMode: number | null = null;
         let presetChipWavePlayBackwards: boolean = false;
+        let customVowelCount: number = 0; // ViberBox (vogais): opção "v", 0 = sample comum.
 
         let parsedSampleOptions: boolean = false;
         let optionsStartIndex: number = url.indexOf("!");
@@ -6768,6 +6769,10 @@ export class Song {
                     } else if (optionCode === "e") {
                         presetChipWavePlayBackwards = true;
                         presetIsUsingAdvancedLoopControls = true;
+                    } else if (optionCode === "v") {
+                        // ViberBox (vogais): "v4" divide o sample em 4 vogais que se revezam por semitom.
+                        const vowelOption: number = parseIntWithDefault(optionData, 0) || 0;
+                        customVowelCount = vowelOption > 1 ? clamp(2, 8 + 1, vowelOption) : 0;
                     }
                 }
                 urlSliced = url.slice(optionsEndIndex + 1, url.length);
@@ -6859,6 +6864,7 @@ export class Song {
                 if (presetChipWaveLoopMode != null) namedOptions.push("d" + presetChipWaveLoopMode);
                 if (presetChipWavePlayBackwards) namedOptions.push("e");
             }
+            if (customVowelCount > 1) namedOptions.push("v" + customVowelCount);
             if (namedOptions.length > 0) {
                 urlWithNamedOptions = "!" + namedOptions.join(",") + "!" + urlSliced;
             }
@@ -6913,6 +6919,12 @@ export class Song {
                 samples: defaultSamples,
                 index: chipWaveIndex,
             };
+            if (customVowelCount > 1) {
+                // ViberBox (vogais): o carregador lê isto para dividir o áudio em vogais.
+                Config.chipWaves[chipWaveIndex].vowelCount = customVowelCount;
+                Config.rawChipWaves[chipWaveIndex].vowelCount = customVowelCount;
+                Config.rawRawChipWaves[chipWaveIndex].vowelCount = customVowelCount;
+            }
             const customSamplePresetSettings: Dictionary<any> = {
                 "type": "chip",
                 "eqFilter": [],
@@ -8536,6 +8548,10 @@ class EnvelopeComputer {
 
 class Tone {
     public instrumentIndex: number;
+    // ViberBox (vogais): vogal escolhida no início da nota (-1 = sample comum) e a onda dessa vogal.
+    // Fica null para todo instrumento que não usa vogais, e aí o som usa a onda normal do instrumento.
+    public vowelIndex: number = -1;
+    public vowelWave: Float32Array | null = null;
     public readonly pitches: number[] = Array(Config.maxChordSize + 2).fill(0);
     public pitchCount: number = 0;
     public chordSize: number = 0;
@@ -12406,8 +12422,26 @@ export class Synth {
                 }
             }
             // advloop addition
+
+            // ViberBox (vogais): no começo da nota, escolhe a vogal pela altura absoluta.
+            // Igual ao chromatic: C = 1ª vogal, C# = 2ª, D = 3ª, D# = 4ª, E volta para a 1ª...
+            const vowelChipWave: ChipWave | undefined = instrument.type == InstrumentType.chip ? Config.chipWaves[instrument.chipWave] : undefined;
+            if (vowelChipWave != undefined && vowelChipWave.vowelSamples != undefined) {
+                const vowelCount: number = vowelChipWave.vowelSamples.length;
+                const absolutePitch: number = Config.keys[song.key].basePitch + Config.pitchesPerOctave * song.octave + tone.pitches[0];
+                tone.vowelIndex = ((absolutePitch % vowelCount) + vowelCount) % vowelCount;
+            } else {
+                tone.vowelIndex = -1;
+            }
         }
         tone.freshlyAllocated = false;
+
+        // ViberBox (vogais): escolhe a onda da vogal (versão com ou sem aliasing, igual à onda normal).
+        tone.vowelWave = null;
+        if (tone.vowelIndex >= 0 && instrument.type == InstrumentType.chip) {
+            const vowelWaves: Float32Array[] | undefined = (instrumentState.aliases ? Config.rawChipWaves : Config.chipWaves)[instrument.chipWave].vowelSamples;
+            if (vowelWaves != undefined && tone.vowelIndex < vowelWaves.length) tone.vowelWave = vowelWaves[tone.vowelIndex];
+        }
 
         for (let i: number = 0; i < Config.maxPitchOrOperatorCount; i++) {
             tone.phaseDeltas[i] = 0.0;
@@ -13472,7 +13506,7 @@ export class Synth {
             const aliases = (effectsIncludeDistortion(instrumentState.effects) && instrumentState.aliases);
             // const aliases = false;
             const data = synth.tempMonoInstrumentSampleBuffer;
-            const wave = instrumentState.wave;
+            const wave = tone.vowelWave || instrumentState.wave; // ViberBox: vogal da nota, se houver
             const volumeScale = instrumentState.volumeScale;
             const waveLength = (aliases && instrumentState.type == 8) ? wave.length : wave.length - 1;
 
@@ -13835,7 +13869,7 @@ export class Synth {
             chipSource += `
         const aliases = (effectsIncludeDistortion(instrumentState.effects) && instrumentState.aliases);
         const data = synth.tempMonoInstrumentSampleBuffer;
-        const wave = instrumentState.wave;
+        const wave = tone.vowelWave || instrumentState.wave; // ViberBox: vogal da nota, se houver
         const volumeScale = instrumentState.volumeScale;
 
         const waveLength = (aliases && instrumentState.type == 8) ? wave.length : wave.length - 1;

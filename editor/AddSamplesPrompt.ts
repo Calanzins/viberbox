@@ -2,7 +2,7 @@ import { HTML, SVG } from "imperative-html/dist/esm/elements-strict";
 import { Dictionary, Config } from "../synth/SynthConfig";
 import { clamp, parseFloatWithDefault, parseIntWithDefault } from "../synth/synth";
 import { ColorConfig } from "./ColorConfig";
-import { EditorConfig } from "./EditorConfig";
+import { EditorConfig, cookieVoice, cookieVoiceUrl } from "./EditorConfig";
 import { SongDocument } from "./SongDocument";
 
 const { div, input, button, a, code, textarea, details, summary, span, ul, li, select, option, h2 } = HTML;
@@ -17,6 +17,24 @@ interface SampleEntry {
     chipWaveStartOffset: number | null;
     chipWaveLoopMode: number | null;
     chipWavePlayBackwards: boolean;
+    vowelCount?: number; // ViberBox (vogais): opção "v" do link, guardada para não sumir ao salvar.
+}
+
+// ViberBox: a voz Cookie como entrada da lista de samples. Os valores vêm de cookieVoice
+// (EditorConfig.ts), os mesmos usados pelo Cookie da categoria "FunkandoCoisas Vocals".
+function makeCookieVoiceEntry(): SampleEntry {
+    return {
+        url: cookieVoiceUrl(),
+        sampleRate: 44100,
+        rootKey: cookieVoice.rootKey,
+        percussion: false,
+        chipWaveLoopStart: cookieVoice.loopStart,
+        chipWaveLoopEnd: cookieVoice.loopEnd,
+        chipWaveStartOffset: null,
+        chipWaveLoopMode: 0,
+        chipWavePlayBackwards: false,
+        vowelCount: cookieVoice.vowels,
+    };
 }
 
 interface ParsedEntries {
@@ -41,9 +59,11 @@ export class AddSamplesPrompt {
     private readonly _addSampleButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size);" }, "Add sample");
     private readonly _entryContainer: HTMLDivElement = div();
     private readonly _addMultipleSamplesButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size); margin-left: 0.5em;" }, "Add multiple samples");
+    private readonly _addCookieVoiceButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size); margin-left: 0.5em;", title: "Calanzins chromatic voice: the vowel changes on every semitone" }, "Add Cookie voice");
     private readonly _addSamplesAreaBottom: HTMLDivElement = div({ style: "margin-top: 0.5em;" },
         this._addSampleButton,
-        this._addMultipleSamplesButton
+        this._addMultipleSamplesButton,
+        this._addCookieVoiceButton
     );
     private readonly _instructionsLink: HTMLAnchorElement = a({ href: "#" }, "Here's more information and some instructions on how to use custom samples in JukeBox.");
     private readonly _description: HTMLDivElement = div(
@@ -151,6 +171,7 @@ export class AddSamplesPrompt {
         }
         this._addSampleButton.addEventListener("click", this._whenAddSampleClicked);
         this._addMultipleSamplesButton.addEventListener("click", this._whenAddMultipleSamplesClicked);
+        this._addCookieVoiceButton.addEventListener("click", this._whenAddCookieVoiceClicked);
         this._bulkAddConfirmButton.addEventListener("click", this._whenBulkAddConfirmClicked);
         this._okayButton.addEventListener("click", this._saveChanges);
         this._cancelButton.addEventListener("click", this._close);
@@ -166,6 +187,7 @@ export class AddSamplesPrompt {
         }
         this._addSampleButton.removeEventListener("click", this._whenAddSampleClicked);
         this._addMultipleSamplesButton.removeEventListener("click", this._whenAddMultipleSamplesClicked);
+        this._addCookieVoiceButton.removeEventListener("click", this._whenAddCookieVoiceClicked);
         this._bulkAddConfirmButton.removeEventListener("click", this._whenBulkAddConfirmClicked);
         this._okayButton.removeEventListener("click", this._saveChanges);
         this._cancelButton.removeEventListener("click", this._close);
@@ -201,6 +223,21 @@ export class AddSamplesPrompt {
             chipWaveLoopMode: null,
             chipWavePlayBackwards: false,
         });
+        this._entryOptionsDisplayStates[entryIndex] = false;
+        this._reconfigureAddSampleButton();
+        this._render(true);
+    }
+
+    // ViberBox: adiciona a voz Cookie no fim da lista (uma vez só). Depois do Okay, ela aparece
+    // no menu de instrumentos junto com os outros samples personalizados.
+    private _whenAddCookieVoiceClicked = (event: Event): void => {
+        const cookieEntry: SampleEntry = makeCookieVoiceEntry();
+        for (const entry of this._entries) {
+            if (entry.url.trim() === cookieEntry.url) return;
+        }
+        if (this._entries.length >= this._maxSamples) return;
+        const entryIndex: number = this._entries.length;
+        this._entries.push(cookieEntry);
         this._entryOptionsDisplayStates[entryIndex] = false;
         this._reconfigureAddSampleButton();
         this._render(true);
@@ -493,6 +530,7 @@ export class AddSamplesPrompt {
                 let chipWaveStartOffset: number | null = null;
                 let chipWaveLoopMode: number | null = null;
                 let chipWavePlayBackwards: boolean = false;
+                let vowelCount: number = 0;
                 let optionsStartIndex: number = url.indexOf("!");
                 let optionsEndIndex: number = -1;
                 let parsedSampleOptions: boolean = false;
@@ -525,6 +563,9 @@ export class AddSamplesPrompt {
                                 }
                             } else if (optionCode === "e") {
                                 chipWavePlayBackwards = true;
+                            } else if (optionCode === "v") {
+                                const vowelOption: number = parseIntWithDefault(optionData, 0) || 0;
+                                vowelCount = vowelOption > 1 ? clamp(2, 8 + 1, vowelOption) : 0;
                             }
                         }
                         urlSliced = url.slice(optionsEndIndex + 1, url.length);
@@ -567,6 +608,7 @@ export class AddSamplesPrompt {
                     chipWaveStartOffset: chipWaveStartOffset,
                     chipWaveLoopMode: chipWaveLoopMode,
                     chipWavePlayBackwards: chipWavePlayBackwards,
+                    vowelCount: vowelCount,
                 });
             }
         }
@@ -598,6 +640,7 @@ export class AddSamplesPrompt {
         if (chipWaveStartOffset != null) options.push("c" + chipWaveStartOffset);
         if (chipWaveLoopMode != null) options.push("d" + chipWaveLoopMode);
         if (chipWavePlayBackwards) options.push("e");
+        if (entry.vowelCount != undefined && entry.vowelCount > 1) options.push("v" + entry.vowelCount);
         if (isBundledSamplePack || options.length <= 0) {
             return url;
         } else {

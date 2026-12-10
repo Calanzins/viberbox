@@ -19,6 +19,31 @@ export interface Preset extends BeepBoxOption {
     readonly id?: any;
 }
 
+// ViberBox: dados da voz Cookie (chromatic da Calanzins), usados pelo menu Type e pela janela Add Samples.
+// - file: o áudio com as 4 vogais (A, E, I, O) uma depois da outra, cada uma do mesmo tamanho.
+// - rootKey 56 (G#3): a gravação é em G#2, então o Cookie soa uma oitava abaixo da nota escrita.
+// - loopStart/loopEnd: trecho de cada vogal que repete enquanto a nota estiver segurada.
+// - vowels 4: o sintetizador escolhe a vogal pela nota (C = A, C# = E, D = I, D# = O...).
+export const cookieVoice = {
+    presetId: 9000,
+    name: "Cookie",
+    file: "samples/Cookie", // sem extensão: o nome do arquivo vira o nome do sample
+    rootKey: 56,
+    loopStart: 50715,
+    loopEnd: 132300,
+    vowels: 4,
+};
+
+// Endereço completo do áudio do Cookie, a partir da página onde o editor está aberto.
+export function cookieVoiceUrl(): string {
+    return new URL(cookieVoice.file, document.baseURI).href;
+}
+
+// O link do sample no formato que as músicas guardam: "!opções!endereço".
+export function cookieVoiceSampleLink(): string {
+    return "!r" + cookieVoice.rootKey + ",a" + cookieVoice.loopStart + ",b" + cookieVoice.loopEnd + ",d0,v" + cookieVoice.vowels + "!" + cookieVoiceUrl();
+}
+
 export const fullTagList: string[] = [
     "chip", "chipwave", "customchip", "fm", "fm4op", "fm6op", "pwm", "supersaw", "pickedstring", "harmonics", "spectrum", "noise", "drumset"
 
@@ -3078,11 +3103,22 @@ export class EditorConfig {
                 // { id:0, name: "", generalMidi: false, tags:[""], settings: {} },
                 // { id:0, name: "", generalMidi: false, tags:[""], settings: {} },
                 // { id:0, name: "", generalMidi: false, tags:[""], settings: {} },
-                
+
             ])
         },
-        
-        
+        {
+            // ViberBox: vozes da Calanzins. Ao escolher o Cookie numa música que ainda não tem o
+            // sample dele, o SongEditor acrescenta o sample e recarrega a página antes de aplicar.
+            name: "FunkandoCoisas Vocals", presets: <DictionaryArray<Preset>>toNameMap([
+                { id: cookieVoice.presetId, name: cookieVoice.name, generalMidi: false, tags: ["vocal", "chip"], settings: {
+                    "type": "chip", "eqFilter": [], "effects": [], "transition": "normal", "fadeInSeconds": 0, "fadeOutTicks": -3,
+                    "chord": "harmony", "wave": cookieVoice.name, "unison": "none", "envelopes": [],
+                    "isUsingAdvancedLoopControls": true, "chipWaveLoopStart": cookieVoice.loopStart, "chipWaveLoopEnd": cookieVoice.loopEnd,
+                    "chipWaveLoopMode": 0, "chipWavePlayBackwards": false, "chipWaveStartOffset": 0,
+                } },
+            ])
+        },
+
     ]);
 
     //JUKEBOX - ID system
