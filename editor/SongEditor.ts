@@ -41,6 +41,7 @@ import { SongDocument } from "./SongDocument";
 import { SongDurationPrompt } from "./SongDurationPrompt";
 import { SustainPrompt } from "./SustainPrompt";
 import { SongRecoveryPrompt } from "./SongRecoveryPrompt";
+import { MySongsPrompt } from "./MySongsPrompt";
 import { RecordingSetupPrompt } from "./RecordingSetupPrompt";
 import { SpectrumEditor, SpectrumEditorPrompt } from "./SpectrumEditor";
 import { CustomThemePrompt } from "./CustomThemePrompt";
@@ -776,7 +777,8 @@ export class SongEditor {
         option({ value: "shortenUrl" }, "… Shorten Song URL (⇧U)"), //comment for testing 
         option({ value: "viewPlayer" }, "▶ View in Song Player (⇧P)"),
         option({ value: "copyEmbed" }, "⎘ Copy HTML Embed Code"),
-        option({ value: "songRecovery" }, "⚠ Saved Songs... (`)"), // */
+        option({ value: "mySongs" }, "💾 My Songs..."), // ViberBox: músicas salvas com nome
+        option({ value: "songRecovery" }, "⚠ Recent Songs... (`)"), // */
     );
     private readonly _editMenu: HTMLSelectElement = select({ style: "width: 100%;" },
         option({ selected: true, disabled: true, hidden: false }, "Edit"), // todo: "hidden" should be true but looks wrong on mac chrome, adds checkmark next to first visible option even though it's not selected. :(
@@ -2255,6 +2257,9 @@ export class SongEditor {
                     break;
                 case "songRecovery":
                     this.prompt = new SongRecoveryPrompt(this.doc);
+                    break;
+                case "mySongs":
+                    this.prompt = new MySongsPrompt(this.doc);
                     break;
                 case "barCount":
                     this.prompt = new SongDurationPrompt(this.doc);
@@ -5770,6 +5775,9 @@ export class SongEditor {
                 break;
             case "songRecovery":
                 this._openPrompt("songRecovery");
+                break;
+            case "mySongs":
+                this._openPrompt("mySongs");
                 break;
         }
         this._fileMenu.selectedIndex = 0;

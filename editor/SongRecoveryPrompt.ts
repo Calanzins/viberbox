@@ -8,7 +8,8 @@ import { HTML } from "imperative-html/dist/esm/elements-strict";
 
 const { button, div, h2, p, select, option, iframe, input } = HTML;
 
-// ViberBox: lista de todas as músicas guardadas neste navegador (substitui o "Recover Recent Song").
+// ViberBox: lista das últimas músicas editadas neste navegador (Recent Songs). As músicas que a
+// pessoa quer guardar de vez ficam em My Songs (MySongsPrompt.ts).
 // Cada música tem um campo para trocar o nome, a lista de versões e um botão para ouvir.
 // O player só é criado quando a pessoa clica em "Preview", para a janela não travar com muitas músicas.
 export class SongRecoveryPrompt implements Prompt {
@@ -17,12 +18,12 @@ export class SongRecoveryPrompt implements Prompt {
 	private readonly _cancelButton: HTMLButtonElement = button({ class: "cancelButton" });
 
 	public readonly container: HTMLDivElement = div({ class: "prompt", style: "width: 300px;" },
-		h2("Saved Songs"),
+		h2("Recent Songs"),
 		div({ style: "max-height: 385px; overflow-y: auto;" },
-			p("Every song you make in this browser is kept here, and you can rename them. The most recent songs also keep older versions. This is not a backup: clearing your browser data erases this list, so export the songs you care about! SONGS THAT USE SAMPLES WILL TAKE A WHILE TO LOAD, so be patient!"),
+			p("The last 24 songs you edited in this browser are kept here automatically; older ones are erased. To keep a song for good, use \"My Songs...\" in the File menu. SONGS THAT USE SAMPLES WILL TAKE A WHILE TO LOAD, so be patient!"),
 			this._searchInput,
 			this._songContainer,
-			p("(If \"Display Song Data in URL\" is enabled in your preferences, then you may also be able to find song versions in your browser history. However, saved songs won't work if you were browsing in private/incognito mode.)"),
+			p("(If \"Display Song Data in URL\" is enabled in your preferences, then you may also be able to find song versions in your browser history. However, recent songs won't work if you were browsing in private/incognito mode.)"),
 		),
 		this._cancelButton,
 	);
@@ -32,12 +33,12 @@ export class SongRecoveryPrompt implements Prompt {
 	constructor(private _doc: SongDocument) {
 		this._cancelButton.addEventListener("click", this._close);
 		this._searchInput.addEventListener("input", this._filter);
-		this._searchInput.addEventListener("keydown", (event: KeyboardEvent) => event.stopPropagation());
+		this._searchInput.addEventListener("keydown", (event: KeyboardEvent) => { if (event.key != "Escape") event.stopPropagation(); });
 
 		const songs: RecoveredSong[] = SongRecovery.getAllRecoveredSongs();
 
 		if (songs.length == 0) {
-			this._songContainer.appendChild(p("There are no saved songs yet. Try making a song!"));
+			this._songContainer.appendChild(p("There are no recent songs yet. Try making a song!"));
 		}
 
 		for (const song of songs) {
@@ -98,6 +99,7 @@ export class SongRecoveryPrompt implements Prompt {
 
 		renameButton.addEventListener("click", rename);
 		nameInput.addEventListener("keydown", (event: KeyboardEvent) => {
+			if (event.key == "Escape") return; // Esc continua fechando a janela.
 			event.stopPropagation(); // As teclas digitadas no nome não viram atalhos do editor.
 			if (event.key == "Enter") rename();
 		});

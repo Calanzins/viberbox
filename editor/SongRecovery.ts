@@ -16,9 +16,26 @@ export interface RecoveredSong {
 }
 
 const versionPrefix = "songVersion: ";
-// ViberBox: todas as músicas ficam guardadas. Só as mais recentes mantêm o histórico
-// de versões; as outras ficam só com a última versão, para economizar espaço.
+// ViberBox (Recent Songs): guarda sozinho as últimas músicas editadas. Passando desse
+// número, a música menos recente é apagada. Só as mais recentes mantêm o histórico de
+// versões; as outras ficam só com a última versão, para economizar espaço.
+const maximumRecentSongs = 24;
 const songsWithFullHistory = 8;
+
+// ViberBox (My Songs): músicas que a pessoa salvou com um nome. Ficam numa chave separada
+// das recentes e nada as apaga sozinho: só o botão Delete (ou limpar os dados do navegador).
+const savedSongPrefix = "viberboxSavedSong: ";
+const savedSongNameLength = 30;
+
+export interface SavedSong {
+    id: string;   // identificador fixo, não muda ao renomear
+    name: string; // nome mostrado na lista
+    time: number; // quando foi salva pela última vez
+}
+
+function savedSongToKey(song: SavedSong): string {
+    return savedSongPrefix + JSON.stringify(song);
+}
 const maximumWorkPerVersion = 3 * 60 * 1000; // 3 minutes
 const minimumWorkPerSpan = 1 * 60 * 1000; // 1 minute
 
@@ -45,7 +62,7 @@ function compareSongs(a: RecoveredSong, b: RecoveredSong): number {
 
 export function errorAlert(error: any): void {
     console.warn(error);
-    window.alert("Whoops, the song data appears to have been corrupted! Please try to recover the last working version of the song from the \"Saved Songs...\" option in ViberBox's \"File\" menu.");
+    window.alert("Whoops, the song data appears to have been corrupted! Please try to recover the last working version of the song from the \"Recent Songs...\" option in ViberBox's \"File\" menu.");
 }
 
 
@@ -111,6 +128,90 @@ export class SongRecovery {
             }
         }
     }
+
+    // ===== My Songs =====
+
+    // Lista as músicas salvas, da salva mais recentemente para a mais antiga.
+    public static getAllSavedSongs(): SavedSong[] {
+        const songs: SavedSong[] = [];
+        for (let i: number = 0; i < localStorage.length; i++) {
+            const itemKey: string = localStorage.key(i)!;
+            if (itemKey.indexOf(savedSongPrefix) != 0) continue;
+            try {
+                songs.push(JSON.parse(itemKey.substring(savedSongPrefix.length)));
+            } catch (error) {
+                console.warn(error); // Chave estragada: ignora em vez de quebrar a lista.
+            }
+        }
+        songs.sort((a: SavedSong, b: SavedSong) => b.time - a.time);
+        return songs;
+    }
+
+    public static getSavedSongData(song: SavedSong): string | null {
+        return localStorage.getItem(savedSongToKey(song));
+    }
+
+    // Procura uma música salva pelo nome, sem diferenciar maiúsculas de minúsculas.
+    public static findSavedSongByName(name: string): SavedSong | null {
+        const wanted: string = name.trim().toLowerCase();
+        for (const song of SongRecovery.getAllSavedSongs()) {
+            if (song.name.toLowerCase() == wanted) return song;
+        }
+        return null;
+    }
+
+    // Grava os dados com o título trocado pelo nome escolhido, para a música abrir com esse nome.
+    private static _songDataWithTitle(songData: string, name: string): string {
+        const savedDocumentTitle: string = document.title;
+        let newData: string = songData;
+        try {
+            const decoder: Song = new Song();
+            decoder.fromBase64String(songData);
+            decoder.title = name;
+            newData = decoder.toBase64String();
+        } catch (error) {
+            console.warn(error); // Se não der para reescrever, guarda como veio.
+        }
+        document.title = savedDocumentTitle; // Ler os dados muda o título da aba; volta ao que era.
+        return newData;
+    }
+
+    // Salva a música com um nome. Se "replacing" for dada, a música salva antiga é substituída
+    // (mesmo id). Devolve a música salva, ou null se não coube no navegador.
+    public static saveSong(name: string, songData: string, replacing: SavedSong | null): SavedSong | null {
+        name = name.trim().substring(0, savedSongNameLength);
+        const newSong: SavedSong = { id: replacing != null ? replacing.id : generateUid(), name: name, time: Math.round(Date.now()) };
+        const newData: string = SongRecovery._songDataWithTitle(songData, name);
+        const oldKey: string | null = replacing != null ? savedSongToKey(replacing) : null;
+        const oldData: string | null = oldKey != null ? localStorage.getItem(oldKey) : null;
+        if (oldKey != null) localStorage.removeItem(oldKey);
+        if (!SongRecovery._setItemFreeingSpace(savedSongToKey(newSong), newData, SongRecovery.getAllRecoveredSongs())) {
+            if (oldKey != null && oldData != null) localStorage.setItem(oldKey, oldData); // Devolve a antiga.
+            return null;
+        }
+        return newSong;
+    }
+
+    // Troca o nome de uma música salva (na lista e dentro dos dados). Devolve a versão nova.
+    public static renameSavedSong(song: SavedSong, newName: string): SavedSong {
+        newName = newName.trim().substring(0, savedSongNameLength);
+        const oldKey: string = savedSongToKey(song);
+        const oldData: string | null = localStorage.getItem(oldKey);
+        if (oldData == null) return song;
+        const renamed: SavedSong = { id: song.id, name: newName, time: song.time };
+        localStorage.removeItem(oldKey);
+        if (!SongRecovery._setItemFreeingSpace(savedSongToKey(renamed), SongRecovery._songDataWithTitle(oldData, newName), SongRecovery.getAllRecoveredSongs())) {
+            localStorage.setItem(oldKey, oldData);
+            return song;
+        }
+        return renamed;
+    }
+
+    public static deleteSavedSong(song: SavedSong): void {
+        localStorage.removeItem(savedSongToKey(song));
+    }
+
+    // ===== Recent Songs =====
 
     // Troca o nome de uma música guardada: muda o nome na lista e o título dentro
     // dos dados de cada versão, para a música abrir com o nome novo.
@@ -217,6 +318,15 @@ export class SongRecovery {
                     break;
                 }
                 minSpan *= spanMult;
+            }
+
+            // Recent Songs: passando do limite, apaga as músicas menos recentes inteiras.
+            // (Não toca nas músicas de My Songs, que usam outra chave.)
+            while (songs.length > maximumRecentSongs) {
+                const oldestSong: RecoveredSong = songs.pop()!;
+                for (const oldVersion of oldestSong.versions) {
+                    localStorage.removeItem(versionToKey(oldVersion));
+                }
             }
 
             // Músicas fora das mais recentes ficam só com a última versão.
