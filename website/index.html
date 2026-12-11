@@ -565,5 +565,14 @@
 			document.getElementById("linkTo3_0").href += location.hash;
 		}
     </script>
+    <script>
+        // ViberBox (PWA): liga o service worker, que guarda o editor para funcionar sem internet
+        // e deixa o site ser instalado como app. Só funciona em https ou no localhost.
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", function () {
+                navigator.serviceWorker.register("./service_worker.js", { scope: "./" }).catch(function (error) { console.warn(error); });
+            });
+        }
+    </script>
 </body>
 </html>

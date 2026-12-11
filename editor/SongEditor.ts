@@ -42,6 +42,7 @@ import { SongDurationPrompt } from "./SongDurationPrompt";
 import { SustainPrompt } from "./SustainPrompt";
 import { SongRecoveryPrompt } from "./SongRecoveryPrompt";
 import { MySongsPrompt } from "./MySongsPrompt";
+import { InstallAppPrompt, isRunningAsInstalledApp, onInstallAvailabilityChanged, tryNativeInstall } from "./InstallAppPrompt";
 import { RecordingSetupPrompt } from "./RecordingSetupPrompt";
 import { SpectrumEditor, SpectrumEditorPrompt } from "./SpectrumEditor";
 import { CustomThemePrompt } from "./CustomThemePrompt";
@@ -778,6 +779,7 @@ export class SongEditor {
         option({ value: "viewPlayer" }, "▶ View in Song Player (⇧P)"),
         option({ value: "copyEmbed" }, "⎘ Copy HTML Embed Code"),
         option({ value: "mySongs" }, "💾 My Songs..."), // ViberBox: músicas salvas com nome
+        option({ value: "installApp" }, "📲 Install App..."), // ViberBox: instalar como app (some se já for o app)
         option({ value: "songRecovery" }, "⚠ Recent Songs... (`)"), // */
     );
     private readonly _editMenu: HTMLSelectElement = select({ style: "width: 100%;" },
@@ -1689,6 +1691,13 @@ export class SongEditor {
         this._pitchShiftSlider.container.style.setProperty("width", "100%");
 
         this._fileMenu.addEventListener("change", this._fileMenuHandler);
+        // ViberBox: a opção "Install App..." some quando o ViberBox já está aberto como app instalado.
+        const removeInstallOptionIfInstalled = (): void => {
+            const installOption: HTMLOptionElement | null = this._fileMenu.querySelector('option[value="installApp"]');
+            if (installOption != null && isRunningAsInstalledApp()) installOption.remove();
+        };
+        removeInstallOptionIfInstalled();
+        onInstallAvailabilityChanged(removeInstallOptionIfInstalled);
         this._editMenu.addEventListener("change", this._editMenuHandler);
         this._optionsMenu.addEventListener("change", this._optionsMenuHandler);
         this._customWavePresetDrop.addEventListener("change", this._customWavePresetHandler);
@@ -2260,6 +2269,9 @@ export class SongEditor {
                     break;
                 case "mySongs":
                     this.prompt = new MySongsPrompt(this.doc);
+                    break;
+                case "installApp":
+                    this.prompt = new InstallAppPrompt(this.doc);
                     break;
                 case "barCount":
                     this.prompt = new SongDurationPrompt(this.doc);
@@ -5778,6 +5790,10 @@ export class SongEditor {
                 break;
             case "mySongs":
                 this._openPrompt("mySongs");
+                break;
+            case "installApp":
+                // Chrome/Edge: abre a janela oficial de instalação. Outros navegadores: mostra os passos.
+                if (!tryNativeInstall()) this._openPrompt("installApp");
                 break;
         }
         this._fileMenu.selectedIndex = 0;
