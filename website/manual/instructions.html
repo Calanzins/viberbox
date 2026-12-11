@@ -7,7 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 	<meta name="theme-color" content="#ad7760"/>
 	<meta property="og:image" content="/icon_maskable_192.png" />
-	<meta name="description" content="JukeBox is a mod of Slarmoo's Box that aims to add a crap ton of presets." />
+	<meta name="description" content="How to use ViberBox, a mod of JukeBox made by Calanzins that allows overlapping notes on the same instrument." />
 	<link href="https://fonts.googleapis.com/css?family=B612" rel="stylesheet" media="none" onload="if (this.media != 'all') this.media='all';" /> <!-- this is a trick to load CSS asynchronously. -->
     <script>
 		function linkTo(update) {
@@ -21,7 +21,7 @@
 			});
 		}
 	</script>
-	<title>JukeBox Instructions</title>
+	<title>ViberBox Instructions</title>
 </head>
 
 <style>
@@ -40,13 +40,12 @@ h2 {
 <body>
     
 <nav class="navbar">
-  <a title="Click to go back to homepage" href="https://jukeebox.github.io">
+  <a title="Click to go back to the ViberBox editor" href="../index.html" style="text-decoration: none;">
     <div class="logo-wrapper">
-      <img src="https://jukeebox.github.io/image_assets/JukeBoxLogo.png" alt="JukeBox" class="logo" height="64px">
-      <img src="https://jukeebox.github.io/image_assets/JukeBoxLogo.png" alt="" class="logo-glow" height="64px" aria-hidden="true">
+      <img src="../favicon-96x96.png" alt="ViberBox" class="logo" height="64px">
     </div>
   </a>
-  <div class="navbartitle col"><h1>JukeBox - Instructions</h1></div>
+  <div class="navbartitle col"><h1>ViberBox - Instructions</h1></div>
   	<div class="col">
 		<a class="navbarlinks" href="credits.html"><button>Credits</button></a>
     	<a class="navbarlinks" href="resources.html"><button>Resources</button></a>
@@ -57,7 +56,6 @@ h2 {
 </nav>
 
 </body>
-<h3 class="sub">NOTE: This page is still being worked on!</h3>
 <h2></h2>
 </section>
 <h3>
@@ -65,7 +63,7 @@ h2 {
 </h3>
 <b>
     You can add or remove notes by clicking on the gray rows at the top.
-    JukeBox automatically plays the notes out loud for you.	
+    ViberBox automatically plays the notes out loud for you.	
 </b>
 <br><br>
 <b>
@@ -77,7 +75,7 @@ h2 {
 </b>
 <br><br>
 <b>
-    JukeBox can play several rows of patterns simultaneously, and each row has its own set of patterns.
+    ViberBox can play several rows of patterns simultaneously, and each row has its own set of patterns.
     Most rows can play melodies or harmonies, but the bottom row is for drums.
 </b>
 <br><br>
@@ -85,6 +83,93 @@ h2 {
     All song data is contained in the URL at the top of your browser.
     When you make changes to the song, the URL is updated to reflect your changes.
     When you are satisfied with your song, just copy and paste the URL to save and share your song!
+    You can also keep it in <b>File &rarr; My Songs</b> (see below).
+</b>
+<br><br>
+
+<h3>
+    What's new in ViberBox
+</h3>
+<b>
+    ViberBox is a mod of <a href="https://jukeebox.github.io" target="_blank">JukeBox</a> made by Calanzins.
+    Everything from JukeBox still works; these are the extra things ViberBox adds.
+</b>
+<br><br>
+
+<h3>Overlapping notes</h3>
+<b>
+    In BeepBox and its mods, one instrument can't play two notes that overlap in time.
+    In ViberBox it can! Turn on the <b>Sobrepor</b> button (top right of the note editor, or the bar under it on phones)
+    and click on top of an existing note to place another one over it.
+    You can also hold <b>Alt</b> while clicking to overlap just one note without turning the button on.
+</b>
+<br><br>
+
+<h3>My Songs and Recent Songs</h3>
+<b>
+    <b>File &rarr; My Songs</b> saves the open song with a name, and keeps it until you delete it.
+    From there you can Open, Preview, Rename or Delete each saved song.
+    <b>File &rarr; Recent Songs</b> keeps your latest songs automatically, in case you close the page by accident.
+    Both live in this browser only: clearing your browser data or switching devices erases them, so export the songs you care about.
+</b>
+<br><br>
+
+<h3>Install as an app</h3>
+<b>
+    <b>File &rarr; Install App</b> installs ViberBox on your computer or phone, so it opens in its own window and works without internet.
+    If that option doesn't show up, your browser may offer it in its own menu ("Install", "Add to Home Screen" or "Add Page Shortcut").
+</b>
+<br><br>
+
+<h3>Instrument Library</h3>
+<b>
+    The <b>&#128218; Instrument Library</b> button, under the instrument settings, saves the selected instrument with a name
+    so you can use it again in any song. Click <b>Load</b> on a saved instrument to replace the selected one with it.
+    The list only shows instruments that fit the selected channel (pitch, drum/noise or mod).
+    If an instrument uses a sample the song doesn't have yet, Load adds that sample and reloads the page, keeping your song.
+</b>
+<br><br>
+
+<h3>Vocal voices and the Vowel modulator</h3>
+<b>
+    The <b>FunkandoCoisas Vocals</b> presets are sung voices, like <b>Cookie</b>, the Calanzins voice that sings A, E, I and O.
+    Picking one adds its sample to the song automatically (the page reloads once).
+    By default the vowel changes with the note's pitch (C = 1st vowel, C# = 2nd, and so on).
+    To choose the vowel yourself, add a modulator with the setting <b>Vowel</b>: 0 follows the pitch,
+    1 sings the 1st vowel, 2 the 2nd, and so on. The vowel is picked when each note starts.
+</b>
+<br><br>
+
+<h3>Modulators</h3>
+<b>
+    Modulators change a setting over time (volume, panning, effects...). In a mod channel's settings:
+    1. in <b>Channel</b>, pick what to control; 2. in <b>Setting</b>, pick what changes; 3. draw notes in that modulator's row.
+    Higher notes mean bigger values. Each setting shows a short explanation under it, the rows show their minimum and maximum,
+    and hovering a row tells you what it controls. Each mod channel has 6 modulators; when you need more,
+    click <b>+ Add mod channel</b>.
+</b>
+<br><br>
+
+<h3>Samples from your device</h3>
+<b>
+    You can play your own audio files (.wav, .mp3, .ogg...) as instruments, like the Audio File Processor in LMMS.
+    Open <b>Edit &rarr; Add Custom Samples</b> and click <b>Load audio file from this device</b>,
+    or just drag audio files onto the editor. The file then shows up as a wave in chip instruments.
+    These files are stored in this browser only. To take a song with its samples to another device or send it to a friend,
+    use <b>Export song + its samples (.zip)</b>.
+</b>
+<br><br>
+
+<h3>Exporting and importing</h3>
+<b>
+    In <b>File &rarr; Export Song</b>, besides the usual formats:
+</b>
+<ul>
+    <li><b>Export stems (.zip)</b>: one .wav per channel, all starting at the same time, ready to mix in another program. Muted channels are skipped.</li>
+    <li><b>Export song + its samples (.zip)</b>: the song together with the audio files it uses.</li>
+</ul>
+<b>
+    <b>File &rarr; Import Song</b> accepts that .zip: it brings the song and puts its samples back in place.
 </b>
 <br><br>
 
@@ -93,7 +178,7 @@ h2 {
 </h3>
 <div id="keyboard-instructions">
     <b>
-        When JukeBox has focus, you can use these keyboard shortcuts: <br />
+        When ViberBox has focus, you can use these keyboard shortcuts: <br />
     </b>
     <ul>
         <li><b>Spacebar</b>: play or pause the song</li>
@@ -152,7 +237,7 @@ h2 {
         <li><b>Shift U</b>: shorten song player link</li>
         <li><b>C</b>: copy link</li>
     </ul>
-<b>These are just a few shortcuts, check JukeBox's edit menu for more!</b>
+<b>These are just a few shortcuts, check ViberBox's Edit menu for more!</b>
 </div>
 <br><br>
 
@@ -178,7 +263,7 @@ h2 {
 </b>
 <br><br>
 <b>
-    JukeBox has many more features.
+    ViberBox has many more features.
     Try playing with the buttons and menus on the right side to find out what it can do!
     You can also click on the label next to each option for a description of what it does.
     Some features are hard to find anywhere though - for example, if your song has any modulator channels, you can hold Ctrl or Shift while the song is playing to record the movement of sliders directly!
