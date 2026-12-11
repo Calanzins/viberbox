@@ -372,6 +372,19 @@ export class TipPrompt implements Prompt {
 					p("Finally, I recommend adjusting the fade-out setting to allow the end of each note to overlap a little bit with the beginning of the next, but not too much!"),
 				);
 			} break;
+			case "compressorThreshold": {
+				message = div(
+					h2("Compressor Threshold"),
+					p("The compressor evens out the volume: when the sound gets louder than the threshold, it is turned down, so quiet and loud parts end up closer. Great for vocals, bass and heavy drums."),
+					p("Move the slider to the right to lower the threshold, so more of the sound gets compressed: on the left only the loudest notes are touched, on the right almost everything is. The volume lost is partly given back automatically."),
+				);
+			} break;
+			case "compressorRatio": {
+				message = div(
+					h2("Compressor Ratio"),
+					p("How strongly the compressor turns down what goes over the threshold: 1:1 does nothing, 4:1 is a firm compression, and 20:1 squashes the sound almost flat, like a limiter."),
+				);
+			} break;
 			case "bitcrusherQuantization": {
 				message = div(
 					h2("Bitcrusher Quantization"),

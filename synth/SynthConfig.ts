@@ -120,7 +120,7 @@ export const enum EffectType {
     ringModulation,
     granular,
     phaser,
-    octaveShift, //Studio Box port placeholder just in case
+    compressor, // ViberBox: usa o lugar vazio que era reservado para o "octave shift" do Studio Box (nunca feito).
     invertWave,
     length,
 }
@@ -227,6 +227,9 @@ export interface ChipWave extends BeepBoxOption {
     // vogais) e cada pedaço tem a sua faixa de teclas e a nota em que foi gravado. Usado para vozes
     // cromáticas de FNF e instrumentos de SoundFont com um sample por região do teclado.
     keyMap?: KeyMapSegment[];
+    // ViberBox (normalizar): opção "n" do link. Ao carregar, o volume do áudio inteiro é ajustado para o
+    // pico ficar em -1 dB. O arquivo guardado não muda; tirar a opção volta ao volume original.
+    normalize?: boolean;
 }
 
 export interface KeyMapSegment {
@@ -462,7 +465,22 @@ export async function startLoadingSample(url: string, chipWaveIndex: number, pre
 	return sampleLoaderAudioContext.decodeAudioData(arrayBuffer);
     }).then((audioBuffer) => {
 	// @TODO: Downmix.
-	const samples = centerWave(Array.from(audioBuffer.getChannelData(0)));
+	let sourceData: Float32Array = audioBuffer.getChannelData(0);
+	if (chipWave.normalize) {
+	    // ViberBox (normalizar): o pico mais alto vai para -1 dB (0,891), e o resto acompanha por igual.
+	    let peak: number = 0;
+	    for (let i: number = 0; i < sourceData.length; i++) {
+		const level: number = Math.abs(sourceData[i]);
+		if (level > peak) peak = level;
+	    }
+	    if (peak > 0.000001) {
+		const gain: number = 0.891 / peak;
+		const normalized: Float32Array = new Float32Array(sourceData.length);
+		for (let i: number = 0; i < sourceData.length; i++) normalized[i] = sourceData[i] * gain;
+		sourceData = normalized;
+	    }
+	}
+	const samples = centerWave(Array.from(sourceData));
 	const integratedSamples = performIntegral(samples);
 	chipWave.samples = integratedSamples;
 	rawChipWave.samples = samples;
@@ -472,7 +490,7 @@ export async function startLoadingSample(url: string, chipWaveIndex: number, pre
 	// controles de loop enxergarem o tamanho de uma vogal só.
 	const vowelCount: number = chipWave.vowelCount || 0;
 	if (vowelCount > 1) {
-	    const allSamples: number[] = Array.from(audioBuffer.getChannelData(0));
+	    const allSamples: number[] = Array.from(sourceData);
 	    const segmentLength: number = Math.floor(allSamples.length / vowelCount);
 	    const rawVowels: Float32Array[] = [];
 	    const integratedVowels: Float32Array[] = [];
@@ -1242,6 +1260,13 @@ export class Config {
     public static readonly filterGainRange: number = 15;
     public static readonly filterGainCenter: number = 7;
     public static readonly filterGainStep: number = 1.0 / 2.0;
+    // ViberBox (compressor): Threshold de 0 a 12 = de -20 dB a -56 dB, de 3 em 3 dB; Ratio é um índice desta lista.
+    // Começa em -20 dB porque, dentro de um instrumento, uma nota forte fica perto de -35 dB.
+    public static readonly compressorThresholdRange: number = 13;
+    public static readonly compressorThresholdTopDb: number = -20;
+    public static readonly compressorThresholdStepDb: number = 3;
+    public static readonly compressorRatios: ReadonlyArray<number> = [1, 1.5, 2, 3, 4, 6, 10, 20];
+    public static readonly compressorReleaseSeconds: number = 0.15;
     public static readonly filterMaxPoints: number = 12;
     public static readonly filterTypeNames: ReadonlyArray<string> = ["low-pass", "high-pass", "peak"]; // See FilterType enum above.
     public static readonly filterMorphCount: number = 10; // Number of filter shapes allowed for modulating between. Counts the 0/default position.
@@ -1347,8 +1372,8 @@ export class Config {
         { name: "FART",             voices: 2, spread: 13,       offset: -5,      expression: 1.0,   sign: -3   },
         //for modbox; voices = riffapp, spread = intervals, offset = offsets, expression = volume, and sign = signs
     ]);
-    public static readonly effectNames: ReadonlyArray<string> = ["reverb", "chorus", "panning", "distortion", "bitcrusher", "note filter", "echo", "pitch shift", "detune", "vibrato", "transition type", "chord type", "note range", "ring mod", "granular", "phaser", "", "invert wave"];
-    public static readonly effectOrder: ReadonlyArray<EffectType> = [EffectType.panning, EffectType.transition, EffectType.chord, EffectType.pitchShift, EffectType.detune, EffectType.vibrato, EffectType.noteFilter, EffectType.granular, EffectType.distortion, EffectType.bitcrusher, EffectType.chorus, EffectType.echo, EffectType.reverb, EffectType.ringModulation, EffectType.phaser, EffectType.invertWave, EffectType.noteRange];
+    public static readonly effectNames: ReadonlyArray<string> = ["reverb", "chorus", "panning", "distortion", "bitcrusher", "note filter", "echo", "pitch shift", "detune", "vibrato", "transition type", "chord type", "note range", "ring mod", "granular", "phaser", "compressor", "invert wave"];
+    public static readonly effectOrder: ReadonlyArray<EffectType> = [EffectType.panning, EffectType.transition, EffectType.chord, EffectType.pitchShift, EffectType.detune, EffectType.vibrato, EffectType.noteFilter, EffectType.granular, EffectType.distortion, EffectType.bitcrusher, EffectType.compressor, EffectType.chorus, EffectType.echo, EffectType.reverb, EffectType.ringModulation, EffectType.phaser, EffectType.invertWave, EffectType.noteRange];
     public static readonly noteSizeMax: number = 6;
     public static readonly volumeRange: number = 50;
     // Beepbox's old volume scale used factor -0.5 and was [0~7] had roughly value 6 = 0.125 power. This new value is chosen to have -21 be the same,
@@ -2677,8 +2702,8 @@ export function rawChipToIntegrated(raw: DictionaryArray<ChipWave>): DictionaryA
     result.dictionary = dictionary;
     return result;
 }
-export function effectsIncludeOctaveShift(effects: number): boolean {
-    return (effects & (1 << EffectType.octaveShift)) != 0;
+export function effectsIncludeCompressor(effects: number): boolean {
+    return (effects & (1 << EffectType.compressor)) != 0;
 }
 export function effectsIncludePhaser(effects: number): boolean {
 	return (effects & (1 << EffectType.phaser)) != 0;

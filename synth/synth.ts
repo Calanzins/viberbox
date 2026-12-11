@@ -1,6 +1,6 @@
 // Copyright (c) 2012-2022 John Nesky and contributing authors, distributed under the MIT license, see accompanying the LICENSE.md file.
 
-import { ChipWave, KeyMapSegment, parseKeyMap, keyMapToText, keyMapSegmentFor, startLoadingSample, sampleLoadingState, SampleLoadingState, sampleLoadEvents, SampleLoadedEvent, SampleLoadingStatus, loadBuiltInSamples, Dictionary, DictionaryArray, toNameMap, FilterType, SustainType, EnvelopeType, InstrumentType, EffectType, EnvelopeComputeIndex, Transition, Unison, Chord, Vibrato, Envelope, AutomationTarget, Config, getDrumWave, drawNoiseSpectrum, getArpeggioPitchIndex, performIntegralOld, getPulseWidthRatio, effectsIncludeTransition, effectsIncludeChord, effectsIncludePitchShift, effectsIncludeDetune, effectsIncludeVibrato, effectsIncludeNoteFilter, effectsIncludeDistortion, effectsIncludeBitcrusher, effectsIncludePanning, effectsIncludeChorus, effectsIncludeEcho, effectsIncludeReverb, effectsIncludeNoteRange, effectsIncludeRingModulation, effectsIncludeGranular, OperatorWave, LFOEnvelopeTypes, RandomEnvelopeTypes, GranularEnvelopeType, calculateRingModHertz, effectsIncludePhaser, effectsIncludeInvertWave } from "./SynthConfig";
+import { ChipWave, KeyMapSegment, parseKeyMap, keyMapToText, keyMapSegmentFor, startLoadingSample, sampleLoadingState, SampleLoadingState, sampleLoadEvents, SampleLoadedEvent, SampleLoadingStatus, loadBuiltInSamples, Dictionary, DictionaryArray, toNameMap, FilterType, SustainType, EnvelopeType, InstrumentType, EffectType, EnvelopeComputeIndex, Transition, Unison, Chord, Vibrato, Envelope, AutomationTarget, Config, getDrumWave, drawNoiseSpectrum, getArpeggioPitchIndex, performIntegralOld, getPulseWidthRatio, effectsIncludeTransition, effectsIncludeChord, effectsIncludePitchShift, effectsIncludeDetune, effectsIncludeVibrato, effectsIncludeNoteFilter, effectsIncludeDistortion, effectsIncludeBitcrusher, effectsIncludePanning, effectsIncludeChorus, effectsIncludeEcho, effectsIncludeReverb, effectsIncludeNoteRange, effectsIncludeRingModulation, effectsIncludeGranular, OperatorWave, LFOEnvelopeTypes, RandomEnvelopeTypes, GranularEnvelopeType, calculateRingModHertz, effectsIncludePhaser, effectsIncludeInvertWave, effectsIncludeCompressor } from "./SynthConfig";
 import { Preset, EditorConfig } from "../editor/EditorConfig";
 import { scaleElementsByFactor, inverseRealFourierTransform } from "./FFT";
 import { Deque } from "./Deque";
@@ -1709,6 +1709,9 @@ export class Instrument {
     public phaserStages: number = 2;
     
     public invertWave: boolean = false;
+    // ViberBox (compressor): Threshold (0 = 0 dB ... 12 = -36 dB) e Ratio (índice de Config.compressorRatios).
+    public compressorThreshold: number = 6;
+    public compressorRatio: number = 3;
 
     public algorithm: number = 0;
     public feedbackType: number = 0;
@@ -1843,6 +1846,8 @@ export class Instrument {
         this.phaserMix = Config.phaserMixRange - 1;
 
         this.invertWave = false;
+        this.compressorThreshold = 6;
+        this.compressorRatio = 3;
         
         this.pan = Config.panCenter;
         this.panDelay = 0;
@@ -2187,6 +2192,10 @@ export class Instrument {
         }
         if (effectsIncludeInvertWave(this.effects)) {
             instrumentObject["invertWave"] =  this.invertWave;
+        }
+        if (effectsIncludeCompressor(this.effects)) {
+            instrumentObject["compressorThreshold"] = this.compressorThreshold;
+            instrumentObject["compressorRatio"] = this.compressorRatio;
         }
         if (effectsIncludePanning(this.effects)) {
             instrumentObject["pan"] = Math.round(100 * (this.pan - Config.panCenter) / Config.panCenter);
@@ -2697,6 +2706,12 @@ export class Instrument {
 
         if (instrumentObject["invertWave"] != undefined) {
             this.invertWave = instrumentObject["invertWave"];
+        }
+        if (instrumentObject["compressorThreshold"] != undefined) {
+            this.compressorThreshold = clamp(0, Config.compressorThresholdRange, instrumentObject["compressorThreshold"] | 0);
+        }
+        if (instrumentObject["compressorRatio"] != undefined) {
+            this.compressorRatio = clamp(0, Config.compressorRatios.length, instrumentObject["compressorRatio"] | 0);
         }
 
         if (instrumentObject["upperNoteLimit"] != undefined) {
@@ -3925,6 +3940,9 @@ export class Song {
 
                 if (effectsIncludeInvertWave(instrument.effects)) {
                     buffer.push(base64IntToCharCode[+instrument.invertWave]);
+                }
+                if (effectsIncludeCompressor(instrument.effects)) {
+                    buffer.push(base64IntToCharCode[instrument.compressorThreshold], base64IntToCharCode[instrument.compressorRatio]);
                 }
                 if (effectsIncludeNoteRange(instrument.effects)) {
                     buffer.push(base64IntToCharCode[instrument.upperNoteLimit >> 6], base64IntToCharCode[instrument.upperNoteLimit & 0x3f]);
@@ -5714,6 +5732,10 @@ export class Song {
                     if(effectsIncludeInvertWave(instrument.effects)) {
                         instrument.invertWave = base64CharCodeToInt[compressed.charCodeAt(charIndex++)] ? true : false;
                     }
+                    if (effectsIncludeCompressor(instrument.effects)) {
+                        instrument.compressorThreshold = clamp(0, Config.compressorThresholdRange, base64CharCodeToInt[compressed.charCodeAt(charIndex++)]);
+                        instrument.compressorRatio = clamp(0, Config.compressorRatios.length, base64CharCodeToInt[compressed.charCodeAt(charIndex++)]);
+                    }
                     if (effectsIncludeNoteRange(instrument.effects)) {
                         instrument.upperNoteLimit = (base64CharCodeToInt[compressed.charCodeAt(charIndex++)] << 6) + base64CharCodeToInt[compressed.charCodeAt(charIndex++)];
                         instrument.lowerNoteLimit = (base64CharCodeToInt[compressed.charCodeAt(charIndex++)] << 6) + base64CharCodeToInt[compressed.charCodeAt(charIndex++)];
@@ -6727,6 +6749,7 @@ export class Song {
         let presetChipWavePlayBackwards: boolean = false;
         let customVowelCount: number = 0; // ViberBox (vogais): opção "v", 0 = sample comum.
         let customKeyMap: KeyMapSegment[] | null = null; // ViberBox (mapa de teclas): opção "k".
+        let customNormalize: boolean = false; // ViberBox (normalizar): opção "n".
 
         let parsedSampleOptions: boolean = false;
         let optionsStartIndex: number = url.indexOf("!");
@@ -6774,6 +6797,8 @@ export class Song {
                         // ViberBox (vogais): "v4" divide o sample em 4 vogais que se revezam por semitom.
                         const vowelOption: number = parseIntWithDefault(optionData, 0) || 0;
                         customVowelCount = vowelOption > 1 ? clamp(2, 8 + 1, vowelOption) : 0;
+                    } else if (optionCode === "n") {
+                        customNormalize = true;
                     } else if (optionCode === "k") {
                         // ViberBox (mapa de teclas): um pedaço do áudio por faixa de teclas.
                         const segments: KeyMapSegment[] = parseKeyMap(optionData);
@@ -6869,6 +6894,7 @@ export class Song {
                 if (presetChipWaveLoopMode != null) namedOptions.push("d" + presetChipWaveLoopMode);
                 if (presetChipWavePlayBackwards) namedOptions.push("e");
             }
+            if (customNormalize) namedOptions.push("n");
             if (customKeyMap != null) namedOptions.push("k" + keyMapToText(customKeyMap));
             else if (customVowelCount > 1) namedOptions.push("v" + customVowelCount);
             if (namedOptions.length > 0) {
@@ -6925,6 +6951,11 @@ export class Song {
                 samples: defaultSamples,
                 index: chipWaveIndex,
             };
+            if (customNormalize) {
+                Config.chipWaves[chipWaveIndex].normalize = true;
+                Config.rawChipWaves[chipWaveIndex].normalize = true;
+                Config.rawRawChipWaves[chipWaveIndex].normalize = true;
+            }
             if (customKeyMap != null) {
                 // ViberBox (mapa de teclas): os pedaços são divididos como as vogais (um por faixa).
                 customVowelCount = customKeyMap.length;
@@ -8845,6 +8876,12 @@ class InstrumentState {
     public reverbShelfPrevInput3: number = 0.0;
 
     public invertWave: boolean = false;
+    // ViberBox (compressor): valores prontos para o processamento e o volume que ele está seguindo.
+    public compressorThreshold: number = 1.0;
+    public compressorSlope: number = 0.0;
+    public compressorMakeup: number = 1.0;
+    public compressorRelease: number = 1.0;
+    public compressorEnvelope: number = 0.0;
 
     public phaserSamples: Float32Array | null = null;
     public phaserPrevInputs: Float32Array | null = null;
@@ -8993,6 +9030,7 @@ class InstrumentState {
         this.aliases = false;
 
         this.invertWave = false;
+        this.compressorEnvelope = 0.0;
 
         this.awake = false;
         this.flushingDelayLines = false;
@@ -9042,6 +9080,16 @@ class InstrumentState {
 
         this.aliases = instrument.aliases;
         this.invertWave = instrument.invertWave;
+        if (effectsIncludeCompressor(this.effects)) {
+            // ViberBox (compressor): acima do threshold, o volume cresce só 1/ratio do que cresceria.
+            // O ganho de compensação devolve metade do que é tirado de um som no topo da escala (-20 dB).
+            const ratio: number = Config.compressorRatios[instrument.compressorRatio] || 1;
+            const topLevel: number = Math.pow(10.0, Config.compressorThresholdTopDb / 20.0);
+            this.compressorThreshold = topLevel * Math.pow(10.0, -instrument.compressorThreshold * Config.compressorThresholdStepDb / 20.0);
+            this.compressorSlope = 1.0 / ratio - 1.0;
+            this.compressorMakeup = Math.pow(topLevel / this.compressorThreshold, (1.0 - 1.0 / ratio) * 0.5);
+            this.compressorRelease = 1.0 - Math.exp(-1.0 / (Config.compressorReleaseSeconds * synth.samplesPerSecond));
+        }
         const usesInvertWave: boolean = effectsIncludeInvertWave(this.effects);
 
         if (usesInvertWave) {
@@ -14318,6 +14366,7 @@ export class Synth {
         const usesRingModulation: boolean = effectsIncludeRingModulation(instrumentState.effects);
         const usesPhaser: boolean = effectsIncludePhaser(instrumentState.effects);
         const usesInvertWave: boolean = effectsIncludeInvertWave(instrumentState.effects) && instrumentState.invertWave;
+        const usesCompressor: boolean = effectsIncludeCompressor(instrumentState.effects);
         let signature: number = 0; if (usesDistortion) signature = signature | 1;
         signature = signature << 1; if (usesBitcrusher) signature = signature | 1;
         signature = signature << 1; if (usesEqFilter) signature = signature | 1;
@@ -14329,6 +14378,7 @@ export class Synth {
         signature = signature << 1; if (usesRingModulation) signature = signature | 1;
         signature = signature << 1; if (usesPhaser) signature = signature | 1;
         signature = signature << 1; if (usesInvertWave) signature = signature | 1;
+        signature = signature << 1; if (usesCompressor) signature = signature | 1;
         
         let effectsFunction: Function = Synth.effectsFunctionCache[signature];
         if (effectsFunction == undefined) {
@@ -14476,6 +14526,16 @@ export class Synth {
 				let initialFilterInput1 = +instrumentState.initialEqFilterInput1;
 				let initialFilterInput2 = +instrumentState.initialEqFilterInput2;
 				const applyFilters = Synth.applyFilters;`
+            }
+
+            if (usesCompressor) {
+                effectsSource += `
+				
+				let compressorEnvelope = +instrumentState.compressorEnvelope;
+				const compressorThreshold = +instrumentState.compressorThreshold;
+				const compressorSlope = +instrumentState.compressorSlope;
+				const compressorMakeup = +instrumentState.compressorMakeup;
+				const compressorRelease = +instrumentState.compressorRelease;`
             }
 
             // The eq filter volume is also used to fade out the instrument state, so always include it.
@@ -14792,6 +14852,20 @@ export class Synth {
 					sample *= eqFilterVolume;
 					eqFilterVolume += eqFilterVolumeDelta;`
 
+            if (usesCompressor) {
+                // ViberBox (compressor): segue o volume do som (sobe na hora, desce devagar, para não
+                // deixar escapar a pancada do começo da nota) e, acima do threshold, abaixa pelo ratio.
+                effectsSource += `
+					
+					const compressorLevel = Math.abs(sample);
+					if (compressorLevel > compressorEnvelope) compressorEnvelope = compressorLevel;
+					else compressorEnvelope += (compressorLevel - compressorEnvelope) * compressorRelease;
+					if (compressorEnvelope > compressorThreshold) {
+						sample *= Math.pow(compressorEnvelope / compressorThreshold, compressorSlope);
+					}
+					sample *= compressorMakeup;`
+            }
+
             if (usesPanning) {
                 effectsSource += `
 					
@@ -14947,6 +15021,13 @@ export class Synth {
 				
 				// Avoid persistent denormal or NaN values in the delay buffers and filter history.
 				const epsilon = (1.0e-24);`
+
+            if (usesCompressor) {
+                effectsSource += `
+				
+				if (!Number.isFinite(compressorEnvelope) || compressorEnvelope < epsilon) compressorEnvelope = 0.0;
+				instrumentState.compressorEnvelope = compressorEnvelope;`
+            }
 
             if (usesDelays) {
                 effectsSource += `

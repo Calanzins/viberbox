@@ -53,6 +53,7 @@ interface SampleEntry {
     chipWavePlayBackwards: boolean;
     vowelCount?: number; // ViberBox (vogais): opção "v" do link, guardada para não sumir ao salvar.
     keyMap?: string; // ViberBox (mapa de teclas): opção "k" do link, guardada como texto.
+    normalize?: boolean; // ViberBox (normalizar): opção "n" do link.
 }
 
 // ViberBox: uma voz da FunkandoCoisas Vocals como entrada da lista de samples. Os valores vêm de
@@ -469,6 +470,11 @@ export class AddSamplesPrompt {
         }
     }
 
+    private _whenNormalizeChanges = (event: Event): void => {
+        const element: HTMLInputElement = <HTMLInputElement>event.target;
+        this._entries[+(element.dataset.index!)].normalize = element.checked;
+    }
+
     private _whenChipWavePlayBackwardsChanges = (event: Event): void => {
         const element: HTMLInputElement = <HTMLInputElement>event.target;
         const entryIndex: number = +(element.dataset.index!);
@@ -631,6 +637,7 @@ export class AddSamplesPrompt {
                 let chipWavePlayBackwards: boolean = false;
                 let vowelCount: number = 0;
                 let keyMap: string | undefined = undefined;
+                let normalize: boolean = false;
                 let optionsStartIndex: number = url.indexOf("!");
                 let optionsEndIndex: number = -1;
                 let parsedSampleOptions: boolean = false;
@@ -666,6 +673,8 @@ export class AddSamplesPrompt {
                             } else if (optionCode === "v") {
                                 const vowelOption: number = parseIntWithDefault(optionData, 0) || 0;
                                 vowelCount = vowelOption > 1 ? clamp(2, 8 + 1, vowelOption) : 0;
+                            } else if (optionCode === "n") {
+                                normalize = true;
                             } else if (optionCode === "k") {
                                 keyMap = optionData;
                             }
@@ -712,6 +721,7 @@ export class AddSamplesPrompt {
                     chipWavePlayBackwards: chipWavePlayBackwards,
                     vowelCount: vowelCount,
                     keyMap: keyMap,
+                    normalize: normalize,
                 });
             }
         }
@@ -743,6 +753,7 @@ export class AddSamplesPrompt {
         if (chipWaveStartOffset != null) options.push("c" + chipWaveStartOffset);
         if (chipWaveLoopMode != null) options.push("d" + chipWaveLoopMode);
         if (chipWavePlayBackwards) options.push("e");
+        if (entry.normalize) options.push("n");
         if (entry.keyMap != undefined && entry.keyMap != "") options.push("k" + entry.keyMap);
         else if (entry.vowelCount != undefined && entry.vowelCount > 1) options.push("v" + entry.vowelCount);
         if (isBundledSamplePack || options.length <= 0) {
@@ -829,6 +840,11 @@ export class AddSamplesPrompt {
             chipWavePlayBackwardsBox.checked = entry.chipWavePlayBackwards;
             const sampleName: string = this._getSampleName(entry);
             percussionBox.checked = entry.percussion;
+            // ViberBox (normalizar): nivela o volume do sample (o pico vai para -1 dB).
+            const normalizeBox: HTMLInputElement = input({ style: "width: 1em; margin-left: 1em;", type: "checkbox" });
+            normalizeBox.checked = Boolean(entry.normalize);
+            normalizeBox.dataset.index = "" + entryIndex;
+            normalizeBox.addEventListener("change", this._whenNormalizeChanges);
             const copyLinkPresetButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size);", title: "For use with \"Add multiple samples\"" }, "Copy link preset");
             const removeButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size); margin-left: 0.5em;" }, "Remove");
             const moveUpButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size); margin-left: 0.5em;" }, SVG.svg({ width: "16", height: "16", viewBox: "-13 -14 26 26", "pointer-events": "none", style: "width: 100%; height: 100%;" }, SVG.path({ d: "M -6 6 L 0 -6 L 6 6 z", fill: ColorConfig.primaryText })));
@@ -848,6 +864,10 @@ export class AddSamplesPrompt {
                 div({ style: "display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 0.5em;" },
                     div({ style: `text-align: right; color: ${ColorConfig.primaryText};` }, "Percussion (pitch doesn't change with key)"),
                     percussionBox
+                ),
+                div({ style: "display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 0.5em;" },
+                    div({ style: `text-align: right; color: ${ColorConfig.primaryText};` }, span({ title: "Raises or lowers the whole sample so its loudest point sits just below the maximum. The file itself doesn't change." }, "Normalize (even out the volume)")),
+                    normalizeBox
                 ),
                 div({ style: "display: flex; flex-direction: row; align-items: center; justify-content: flex-end; margin-bottom: 0.5em;" },
                     div({ style: `flex-shrink: 0; text-align: right; color: ${ColorConfig.primaryText};` }, span({ title: "Applies to the \"Loop Start\" loop control option of the preset created for this sample" }, "Loop Start")),
