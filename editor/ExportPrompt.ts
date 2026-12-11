@@ -1,6 +1,6 @@
 // Copyright (c) 2012-2022 John Nesky and contributing authors, distributed under the MIT license, see accompanying the LICENSE.md file.
 
-import { InstrumentType, /*EnvelopeType,*/ Config, getArpeggioPitchIndex } from "../synth/SynthConfig";
+import { InstrumentType, /*EnvelopeType,*/ Config, getArpeggioPitchIndex, Dictionary } from "../synth/SynthConfig";
 import { Instrument, Pattern, Note, Song, Synth } from "../synth/synth";
 import { ColorConfig } from "./ColorConfig";
 import { Preset, EditorConfig } from "./EditorConfig";
@@ -8,6 +8,12 @@ import { SongDocument } from "./SongDocument";
 import { Prompt } from "./Prompt";
 import { HTML } from "imperative-html/dist/esm/elements-strict";
 import { ArrayBufferWriter } from "./ArrayBufferWriter";
+import { makeZip, ZipEntry } from "./ZipWriter";
+import { isLocalSampleUrl, loadLocalSample, localSampleNameOf } from "../synth/LocalSamples";
+
+// ViberBox: arquivo de descrição dentro do .zip de "música + samples".
+export const songZipManifestName: string = "viberbox-song.json";
+export const songZipFormat: string = "viberbox-song-zip";
 import { MidiChunkType, MidiFileFormat, MidiControlEventMessage, MidiEventType, MidiMetaEventMessage, MidiRegisteredParameterNumberMSB, MidiRegisteredParameterNumberLSB, volumeMultToMidiVolume, volumeMultToMidiExpression, defaultMidiPitchBend, defaultMidiExpression } from "./Midi";
 
 const { button, div, h2, input, select, option } = HTML;
@@ -55,8 +61,9 @@ export class ExportPrompt implements Prompt {
     private readonly _enableOutro: HTMLInputElement = input({ type: "checkbox" });
     private readonly _formatSelect: HTMLSelectElement = select({ style: "width: 100%;" },
         option({ value: "wav" }, "Export to .wav file."),
+        option({ value: "stems" }, "Export stems (.zip, one .wav per channel)."),
+        option({ value: "songzip" }, "Export song + its samples (.zip)."),
         option({ value: "mp3" }, "Export to .mp3 file."),
-        option({ value: "no" }, "third option"),
         option({ value: "ogg" }, "Export to .ogg file."),
         option({ value: "opus" }, "Export to .opus file."),
         option({ value: "midi" }, "Export to .mid file."),
@@ -64,6 +71,17 @@ export class ExportPrompt implements Prompt {
         option({ value: "html" }, "Export to .html file."),
     );
     private readonly _removeWhitespace: HTMLInputElement = input({ type: "checkbox" });
+    // ViberBox (stems): explicação que aparece quando "Export stems" está escolhido.
+    private readonly _stemsInfo: HTMLDivElement = div({ style: "text-align: left; margin-bottom: 14px; font-size: 0.9em;" },
+        "Each pitch and noise channel becomes its own .wav, all starting at the same time, so they line up when dragged into another DAW (LMMS, FL, Audacity...). Muted channels are skipped. This takes about one normal export per channel.");
+    // Fila dos stems: canais que faltam gravar, o que já foi gravado e em qual estamos.
+    // ViberBox (música + samples): explicação que aparece quando essa opção está escolhida.
+    private readonly _songZipInfo: HTMLDivElement = div({ style: "text-align: left; margin-bottom: 14px; font-size: 0.9em;" },
+        "Saves the song together with the audio files you loaded from this device, so someone else can open it with File > Import Song and hear everything. Samples from links stay as links.");
+    private _stemQueue: number[] = [];
+    private _stemCount: number = 0;
+    private _stemEntries: ZipEntry[] = [];
+    private _currentStemChannel: number = -1;
     private readonly _removeWhitespaceDiv: HTMLDivElement = div({ style: "vertical-align: middle; align-items: center; justify-content: space-between; margin-bottom: 14px;" },
     "Remove Whitespace: ", this._removeWhitespace);
     private readonly _oggWarning: HTMLDivElement = div({ style: "vertical-align: middle; align-items: center; justify-content: space-between; margin-bottom: 14px;" },
@@ -115,6 +133,8 @@ export class ExportPrompt implements Prompt {
         this._removeWhitespaceDiv,
         this._oggWarning,
         div({ class: "selectContainer", style: "width: 100%; margin-bottom: 14px;" }, this._formatSelect),
+        this._stemsInfo,
+        this._songZipInfo,
         div({ style: "text-align: left;" }, "Exporting can be slow. Reloading the page or clicking the X will cancel it. Please be patient."),
         this._outputProgressContainer,
         div({ style: "display: flex; flex-direction: row-reverse; justify-content: space-between;" },
@@ -180,6 +200,10 @@ export class ExportPrompt implements Prompt {
         this._enableIntro.addEventListener("click", () => { (this._computedSamplesLabel.firstChild as Text).textContent = ExportPrompt.samplesToTime(this._doc, this._doc.synth.getTotalSamples(this._enableIntro.checked, this._enableOutro.checked, +this._loopDropDown.value - 1)); });
         this._loopDropDown.addEventListener("change", () => { (this._computedSamplesLabel.firstChild as Text).textContent = ExportPrompt.samplesToTime(this._doc, this._doc.synth.getTotalSamples(this._enableIntro.checked, this._enableOutro.checked, +this._loopDropDown.value - 1)); });
         this._formatSelect.addEventListener("change", () => { if (this._formatSelect.value == "json") { this._removeWhitespaceDiv.style.display = "block"; } else { this._removeWhitespaceDiv.style.display = "none"; } });
+        this._formatSelect.addEventListener("change", () => { this._stemsInfo.style.display = this._formatSelect.value == "stems" ? "block" : "none"; });
+        this._stemsInfo.style.display = this._formatSelect.value == "stems" ? "block" : "none";
+        this._formatSelect.addEventListener("change", () => { this._songZipInfo.style.display = this._formatSelect.value == "songzip" ? "block" : "none"; });
+        this._songZipInfo.style.display = this._formatSelect.value == "songzip" ? "block" : "none";
         this.container.addEventListener("keydown", this._whenKeyPressed);
 
             if (this._formatSelect.value == "ogg") {
@@ -268,6 +292,14 @@ export class ExportPrompt implements Prompt {
                 this.outputStarted = true;
                 this._exportTo("wav");
                 break;
+            case "stems":
+                this.outputStarted = true;
+                this._startStemsExport();
+                break;
+            case "songzip":
+                this.outputStarted = true;
+                this._exportToSongZip();
+                break;
             case "mp3":
                 this.outputStarted = true;
                 this._exportTo("mp3");
@@ -320,8 +352,16 @@ export class ExportPrompt implements Prompt {
         this.recordedSamplesR.set(tempSamplesR, currentFrame);
 
         // Update UI
+        if (this.thenExportTo == "stems") {
+            // ViberBox (stems): progresso de todos os canais juntos, e qual canal está sendo gravado.
+            const stemsDone: number = this._stemCount - this._stemQueue.length - 1;
+            const overall: number = (stemsDone + (this.currentChunk + 1) / this.totalChunks) / this._stemCount;
+            this._outputProgressBar.style.setProperty("width", Math.round(overall * 100.0) + "%");
+            this._outputProgressLabel.innerText = "Channel " + (stemsDone + 1) + " of " + this._stemCount + " - " + Math.round(overall * 100.0) + "%";
+        } else {
         this._outputProgressBar.style.setProperty("width", Math.round((this.currentChunk + 1) / this.totalChunks * 100.0) + "%");
         this._outputProgressLabel.innerText = Math.round((this.currentChunk + 1) / this.totalChunks * 100.0) + "%";
+        }
 
         // Next call, synthesize the next chunk.
         this.currentChunk++;
@@ -332,6 +372,9 @@ export class ExportPrompt implements Prompt {
             this._outputProgressLabel.innerText = "Encoding...";
             if (this.thenExportTo == "wav") {
                 this._exportToWavFinish();
+            }
+            else if (this.thenExportTo == "stems") {
+                this._finishStem();
             }
             else if (this.thenExportTo == "mp3") {
                 this._exportToMp3Finish();
@@ -354,12 +397,12 @@ export class ExportPrompt implements Prompt {
         //console.log("export timer", (performance.now() - timer) / 1000.0);
     }
 
-    private _exportTo(type: string): void {
+    private _exportTo(type: string, song: Song = this._doc.song): void {
         // Batch the export operation
         this.thenExportTo = type;
         this.currentChunk = 0;
-        this.synth = new Synth(this._doc.song);
-        if (type == "wav") {
+        this.synth = new Synth(song);
+        if (type == "wav" || type == "stems") {
             this.synth.samplesPerSecond = 48000; // Use professional video editing standard sample rate for .wav file export.
         }
         else if (type == "mp3") {
@@ -383,9 +426,9 @@ export class ExportPrompt implements Prompt {
         }
 
 
-        this.synth.initModFilters(this._doc.song);
+        this.synth.initModFilters(song);
         this.synth.computeLatestModValues();
-        this.synth.warmUpSynthesizer(this._doc.song);
+        this.synth.warmUpSynthesizer(song);
 
         this.sampleFrames = this.synth.getTotalSamples(this._enableIntro.checked, this._enableOutro.checked, this.synth.loopRepeatCount);
         // Compute how many UI updates will need to run to determine how many 
@@ -397,9 +440,9 @@ export class ExportPrompt implements Prompt {
         setTimeout(() => { this._synthesize(); });
     }
 
-    private _exportToWavFinish(): void {
-        const sampleFrames: number = this.recordedSamplesL.length;
-        const sampleRate: number = this.synth.samplesPerSecond;
+    // Monta os bytes de um .wav estéreo de 16 bits (usado pelo .wav normal e por cada stem).
+    private static _encodeWav(samplesL: Float32Array, samplesR: Float32Array, sampleRate: number): ArrayBuffer {
+        const sampleFrames: number = samplesL.length;
 
         const wavChannelCount: number = 2;
         const bytesPerSample: number = 2;
@@ -429,8 +472,8 @@ export class ExportPrompt implements Prompt {
             // usually samples are signed. 
             const range: number = (1 << (bitsPerSample - 1)) - 1;
             for (let i: number = 0; i < sampleFrames; i++) {
-                let valL: number = Math.floor(Math.max(-1, Math.min(1, this.recordedSamplesL[i])) * range);
-                let valR: number = Math.floor(Math.max(-1, Math.min(1, this.recordedSamplesR[i])) * range);
+                let valL: number = Math.floor(Math.max(-1, Math.min(1, samplesL[i])) * range);
+                let valR: number = Math.floor(Math.max(-1, Math.min(1, samplesR[i])) * range);
                 if (bytesPerSample == 2) {
                     data.setInt16(index, valL, true); index += 2;
                     data.setInt16(index, valR, true); index += 2;
@@ -444,16 +487,128 @@ export class ExportPrompt implements Prompt {
         } else {
             // 8 bit samples are a special case: they are unsigned.
             for (let i: number = 0; i < sampleFrames; i++) {
-                let valL: number = Math.floor(Math.max(-1, Math.min(1, this.recordedSamplesL[i])) * 127 + 128);
-                let valR: number = Math.floor(Math.max(-1, Math.min(1, this.recordedSamplesR[i])) * 127 + 128);
+                let valL: number = Math.floor(Math.max(-1, Math.min(1, samplesL[i])) * 127 + 128);
+                let valR: number = Math.floor(Math.max(-1, Math.min(1, samplesR[i])) * 127 + 128);
                 data.setUint8(index, valL > 255 ? 255 : (valL < 0 ? 0 : valL)); index++;
                 data.setUint8(index, valR > 255 ? 255 : (valR < 0 ? 0 : valR)); index++;
             }
         }
 
+        return arrayBuffer;
+    }
+
+    private _exportToWavFinish(): void {
+        const arrayBuffer: ArrayBuffer = ExportPrompt._encodeWav(this.recordedSamplesL, this.recordedSamplesR, this.synth.samplesPerSecond);
         const blob: Blob = new Blob([arrayBuffer], { type: "audio/wav" });
         save(blob, this._fileName.value.trim() + ".wav");
 
+        this._close();
+    }
+
+    // ViberBox (música + samples): junta o texto da música (o mesmo do link) e os arquivos de áudio
+    // carregados deste aparelho num .zip. A lista "samples" diz a qual endereço "local:" cada arquivo
+    // pertence, para o Import guardar cada um de volta no lugar certo.
+    private _exportToSongZip = async (): Promise<void> => {
+        this._outputProgressLabel.innerText = "Packing...";
+        const entries: ZipEntry[] = [];
+        const samples: { url: string, file: string }[] = [];
+        const missing: string[] = [];
+        const usedFileNames: Dictionary<boolean> = {};
+        const sampleLinks: string[] = EditorConfig.customSamples != null ? EditorConfig.customSamples : [];
+        for (const link of sampleLinks) {
+            // Os links podem vir com opções na frente: "!r60,a0!local:1234/kick.wav".
+            const url: string = link.charAt(0) == "!" && link.indexOf("!", 1) != -1 ? link.slice(link.indexOf("!", 1) + 1) : link;
+            if (!isLocalSampleUrl(url)) continue;
+            const data: ArrayBuffer | null = await loadLocalSample(url);
+            if (data == null) {
+                missing.push(localSampleNameOf(url));
+                continue;
+            }
+            // Nomes iguais (ex.: dois "kick.wav" de tamanhos diferentes) ganham um número na frente.
+            let fileName: string = "samples/" + localSampleNameOf(url).replace(/[\\/:*?"<>|]/g, "_");
+            for (let copy: number = 2; usedFileNames[fileName]; copy++) {
+                fileName = "samples/" + copy + " " + localSampleNameOf(url).replace(/[\\/:*?"<>|]/g, "_");
+            }
+            usedFileNames[fileName] = true;
+            entries.push({ name: fileName, data: new Uint8Array(data) });
+            samples.push({ url: url, file: fileName });
+        }
+        const manifest: any = {
+            format: songZipFormat,
+            version: 1,
+            title: this._doc.song.title,
+            song: this._doc.song.toBase64String(),
+            samples: samples,
+        };
+        entries.unshift({ name: songZipManifestName, data: new TextEncoder().encode(JSON.stringify(manifest, null, "\t")) });
+        if (missing.length > 0) {
+            alert("These samples are not on this device, so they were left out: " + missing.join(", "));
+        }
+        save(makeZip(entries), this._fileName.value.trim() + ".zip");
+        this._close();
+    }
+
+    // ViberBox (stems): monta a fila com os canais de som (pitch e noise) que não estão mudos
+    // e começa a gravar o primeiro. Canais de modulação não fazem som, então não viram stem.
+    private _startStemsExport(): void {
+        const song: Song = this._doc.song;
+        this._stemQueue = [];
+        this._stemEntries = [];
+        for (let channelIndex: number = 0; channelIndex < song.pitchChannelCount + song.noiseChannelCount; channelIndex++) {
+            if (!song.channels[channelIndex].muted) this._stemQueue.push(channelIndex);
+        }
+        this._stemCount = this._stemQueue.length;
+        if (this._stemCount == 0) {
+            this.outputStarted = false;
+            this._outputProgressLabel.innerText = "All channels are muted.";
+            return;
+        }
+        this._nextStem();
+    }
+
+    // Grava o próximo canal da fila: uma cópia da música em que só ele toca.
+    private _nextStem(): void {
+        if (this.outputStarted == false) return;
+        const channelIndex: number = this._stemQueue.shift() as number;
+        this._currentStemChannel = channelIndex;
+        // A cópia evita mexer na música aberta (mute, limitador) enquanto exporta.
+        const stemSong: Song = new Song(this._doc.song.toBase64String());
+        for (let i: number = 0; i < stemSong.pitchChannelCount + stemSong.noiseChannelCount; i++) {
+            stemSong.channels[i].muted = (i != channelIndex);
+        }
+        // Limitador e compressor gerais voltam ao padrão: assim cada stem não é "apertado" sozinho
+        // e a soma dos stems no outro programa fica igual à música. O volume geral continua.
+        stemSong.compressionRatio = 1.0;
+        stemSong.limitRatio = 1.0;
+        stemSong.limitRise = 4000.0;
+        stemSong.limitDecay = 4.0;
+        stemSong.limitThreshold = 1.0;
+        stemSong.compressionThreshold = 1.0;
+        this._exportTo("stems", stemSong);
+    }
+
+    // Terminou um canal: guarda o .wav dele e passa para o próximo, ou baixa o .zip no fim.
+    private _finishStem(): void {
+        const song: Song = this._doc.song;
+        const channelIndex: number = this._currentStemChannel;
+        const isNoise: boolean = channelIndex >= song.pitchChannelCount;
+        const defaultName: string = isNoise ? "Noise " + (channelIndex - song.pitchChannelCount + 1) : "Pitch " + (channelIndex + 1);
+        const channelName: string = song.channels[channelIndex].name.trim() != "" ? song.channels[channelIndex].name.trim() : defaultName;
+        const safeName: string = channelName.replace(/[\\/:*?"<>|]/g, "_");
+        const number: string = (channelIndex + 1 < 10 ? "0" : "") + (channelIndex + 1);
+        const wav: ArrayBuffer = ExportPrompt._encodeWav(this.recordedSamplesL, this.recordedSamplesR, this.synth.samplesPerSecond);
+        this._stemEntries.push({ name: number + " " + safeName + ".wav", data: new Uint8Array(wav) });
+        // Libera o áudio bruto deste canal antes de gravar o próximo (economiza memória).
+        this.recordedSamplesL = new Float32Array(0);
+        this.recordedSamplesR = new Float32Array(0);
+
+        if (this._stemQueue.length > 0) {
+            setTimeout(() => { this._nextStem(); });
+            return;
+        }
+        const zip: Blob = makeZip(this._stemEntries);
+        this._stemEntries = [];
+        save(zip, this._fileName.value.trim() + " (stems).zip");
         this._close();
     }
 

@@ -19,29 +19,67 @@ export interface Preset extends BeepBoxOption {
     readonly id?: any;
 }
 
-// ViberBox: dados da voz Cookie (chromatic da Calanzins), usados pelo menu Type e pela janela Add Samples.
-// - file: o áudio com as 4 vogais (A, E, I, O) uma depois da outra, cada uma do mesmo tamanho.
-// - rootKey 56 (G#3): a gravação é em G#2, então o Cookie soa uma oitava abaixo da nota escrita.
+// ViberBox: vozes da categoria "FunkandoCoisas Vocals" (Type do instrumento e janela Add Samples).
+// Para adicionar uma voz nova: coloque o áudio em website/samples/ e acrescente uma linha aqui.
+// - presetId: número único da voz no menu Type (use 9001, 9002... para as próximas).
+// - file: o áudio com as vogais uma depois da outra, cada uma do mesmo tamanho. Sem extensão:
+//   o nome do arquivo vira o nome do sample (e precisa ser igual ao "name").
+// - rootKey: nota em que a gravação soa "certa" (Cookie: 56 = G#3, a gravação é em G#2, então
+//   ele soa uma oitava abaixo da nota escrita).
 // - loopStart/loopEnd: trecho de cada vogal que repete enquanto a nota estiver segurada.
-// - vowels 4: o sintetizador escolhe a vogal pela nota (C = A, C# = E, D = I, D# = O...).
-export const cookieVoice = {
-    presetId: 9000,
-    name: "Cookie",
-    file: "samples/Cookie", // sem extensão: o nome do arquivo vira o nome do sample
-    rootKey: 56,
-    loopStart: 50715,
-    loopEnd: 132300,
-    vowels: 4,
-};
+// - vowels: quantas vogais o áudio tem. Sem o modulador "Vowel", a vogal muda pela nota
+//   (C = 1ª, C# = 2ª, D = 3ª...); com ele, cada nota canta a vogal escolhida.
+export interface VocalVoice {
+    presetId: number;
+    name: string;
+    file: string;
+    rootKey: number;
+    loopStart: number;
+    loopEnd: number;
+    vowels: number;
+    description: string;
+}
 
-// Endereço completo do áudio do Cookie, a partir da página onde o editor está aberto.
-export function cookieVoiceUrl(): string {
-    return new URL(cookieVoice.file, document.baseURI).href;
+export const vocalVoices: VocalVoice[] = [
+    { presetId: 9000, name: "Cookie", file: "samples/Cookie", rootKey: 56, loopStart: 50715, loopEnd: 132300, vowels: 4, description: "Calanzins chromatic voice (A, E, I, O)" },
+];
+
+// O Cookie continua com nome próprio porque partes antigas do código falam dele direto.
+export const cookieVoice: VocalVoice = vocalVoices[0];
+
+export function vocalVoiceByPresetId(presetId: number): VocalVoice | null {
+    for (const voice of vocalVoices) {
+        if (voice.presetId == presetId) return voice;
+    }
+    return null;
+}
+
+// Endereço completo do áudio da voz, a partir da página onde o editor está aberto.
+export function vocalVoiceUrl(voice: VocalVoice): string {
+    return new URL(voice.file, document.baseURI).href;
 }
 
 // O link do sample no formato que as músicas guardam: "!opções!endereço".
+export function vocalVoiceSampleLink(voice: VocalVoice): string {
+    return "!r" + voice.rootKey + ",a" + voice.loopStart + ",b" + voice.loopEnd + ",d0,v" + voice.vowels + "!" + vocalVoiceUrl(voice);
+}
+
+export function cookieVoiceUrl(): string {
+    return vocalVoiceUrl(cookieVoice);
+}
+
 export function cookieVoiceSampleLink(): string {
-    return "!r" + cookieVoice.rootKey + ",a" + cookieVoice.loopStart + ",b" + cookieVoice.loopEnd + ",d0,v" + cookieVoice.vowels + "!" + cookieVoiceUrl();
+    return vocalVoiceSampleLink(cookieVoice);
+}
+
+// Preset de cada voz (o que o menu Type aplica no instrumento).
+function vocalVoicePreset(voice: VocalVoice): any {
+    return { id: voice.presetId, name: voice.name, generalMidi: false, tags: ["vocal", "chip"], settings: {
+        "type": "chip", "eqFilter": [], "effects": [], "transition": "normal", "fadeInSeconds": 0, "fadeOutTicks": -3,
+        "chord": "harmony", "wave": voice.name, "unison": "none", "envelopes": [],
+        "isUsingAdvancedLoopControls": true, "chipWaveLoopStart": voice.loopStart, "chipWaveLoopEnd": voice.loopEnd,
+        "chipWaveLoopMode": 0, "chipWavePlayBackwards": false, "chipWaveStartOffset": 0,
+    } };
 }
 
 export const fullTagList: string[] = [
@@ -3109,14 +3147,7 @@ export class EditorConfig {
         {
             // ViberBox: vozes da Calanzins. Ao escolher o Cookie numa música que ainda não tem o
             // sample dele, o SongEditor acrescenta o sample e recarrega a página antes de aplicar.
-            name: "FunkandoCoisas Vocals", presets: <DictionaryArray<Preset>>toNameMap([
-                { id: cookieVoice.presetId, name: cookieVoice.name, generalMidi: false, tags: ["vocal", "chip"], settings: {
-                    "type": "chip", "eqFilter": [], "effects": [], "transition": "normal", "fadeInSeconds": 0, "fadeOutTicks": -3,
-                    "chord": "harmony", "wave": cookieVoice.name, "unison": "none", "envelopes": [],
-                    "isUsingAdvancedLoopControls": true, "chipWaveLoopStart": cookieVoice.loopStart, "chipWaveLoopEnd": cookieVoice.loopEnd,
-                    "chipWaveLoopMode": 0, "chipWavePlayBackwards": false, "chipWaveStartOffset": 0,
-                } },
-            ])
+            name: "FunkandoCoisas Vocals", presets: <DictionaryArray<Preset>>toNameMap(vocalVoices.map(vocalVoicePreset))
         },
 
     ]);

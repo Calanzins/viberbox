@@ -95,6 +95,8 @@ export class PatternEditor {
     private readonly _backgroundPitchRows: SVGRectElement[] = [];
     private readonly _backgroundDrumRow: SVGRectElement = SVG.rect();
     private readonly _backgroundModRow: SVGRectElement = SVG.rect();
+    // ViberBox (modulador): menor e maior valor de cada linha, nas pontas da direita.
+    private readonly _svgModRangeLabels: SVGGElement = SVG.g({ "pointer-events": "none" });
     private readonly _maximumNoteRanges: number = Math.max(Config.layeredInstrumentCountMax, Config.patternInstrumentCountMax);
 
     private _editorWidth: number;
@@ -183,6 +185,7 @@ export class PatternEditor {
                 this._svgModBackground,
             ),
             this._svgBackground,
+            this._svgModRangeLabels,
             this._svgNoteRangeIndicatorOverlay,
             this._selectionRect,
             this._svgNoteContainer,
@@ -2966,6 +2969,32 @@ export class PatternEditor {
 
         this._redrawNotePatterns();
         this._redrawNoteRangeIndicator(wasResized);
+        this._redrawModRangeLabels();
+    }
+
+    // ViberBox (modulador): escreve o maior valor no alto e o menor embaixo de cada linha usada,
+    // para dar para ler a escala sem abrir a ajuda. Só no compasso principal, para não poluir.
+    private _redrawModRangeLabels(): void {
+        const group: SVGGElement = this._svgModRangeLabels;
+        while (group.firstChild) group.removeChild(group.firstChild);
+        if (this._barOffset != 0 || !this._doc.song.getChannelIsMod(this._doc.channel)) return;
+        const instrumentIndex: number = this._doc.getCurrentInstrument(this._barOffset);
+        const instrument: Instrument | undefined = this._doc.song.channels[this._doc.channel].instruments[instrumentIndex];
+        if (instrument == undefined) return;
+        for (let mod: number = 0; mod < Config.modCount; mod++) {
+            if (instrument.modChannels[mod] == -2) continue;
+            const modulator = Config.modulators[instrument.modulators[mod]];
+            if (modulator == undefined || modulator.name == "none") continue;
+            const pitch: number = Config.modCount - 1 - mod;
+            const cap: number = this._doc.song.getVolumeCap(true, this._doc.channel, instrumentIndex, pitch);
+            if (cap <= 1) continue; // Liga/desliga (ex.: "next bar") não tem escala.
+            const center: number = this._pitchToPixelHeight(pitch);
+            const half: number = (this._pitchHeight - this._pitchBorder) / 2;
+            const x: number = this._editorWidth - 4;
+            const style: string = "font-size: 9px; opacity: 0.75; font-family: sans-serif;";
+            group.appendChild(SVG.text({ x: x, y: center - half + 10, "text-anchor": "end", fill: ColorConfig.secondaryText, style: style }, "" + (modulator.convertRealFactor + cap)));
+            group.appendChild(SVG.text({ x: x, y: center + half - 3, "text-anchor": "end", fill: ColorConfig.secondaryText, style: style }, "" + modulator.convertRealFactor));
+        }
     }
 
     private _redrawNotePatterns(): void {

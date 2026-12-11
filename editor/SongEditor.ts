@@ -1,7 +1,7 @@
 // Copyright (c) 2012-2022 John Nesky and contributing authors, distributed under the MIT license, see accompanying the LICENSE.md file.
 
 //import {Layout} from "./Layout";
-import { sampleLoadEvents, SampleLoadedEvent, InstrumentType, EffectType, Config, effectsIncludeTransition, effectsIncludeChord, effectsIncludePitchShift, effectsIncludeDetune, effectsIncludeVibrato, effectsIncludeNoteFilter, effectsIncludeDistortion, effectsIncludeBitcrusher, effectsIncludePanning, effectsIncludeChorus, effectsIncludeEcho, effectsIncludeReverb, effectsIncludeRingModulation, effectsIncludeGranular, DropdownID, calculateRingModHertz, effectsIncludePhaser, effectsIncludeInvertWave, effectsIncludeNoteRange } from "../synth/SynthConfig";
+import { sampleLoadEvents, sampleLoadingState, SampleLoadingStatus, SampleLoadedEvent, InstrumentType, EffectType, Config, effectsIncludeTransition, effectsIncludeChord, effectsIncludePitchShift, effectsIncludeDetune, effectsIncludeVibrato, effectsIncludeNoteFilter, effectsIncludeDistortion, effectsIncludeBitcrusher, effectsIncludePanning, effectsIncludeChorus, effectsIncludeEcho, effectsIncludeReverb, effectsIncludeRingModulation, effectsIncludeGranular, DropdownID, calculateRingModHertz, effectsIncludePhaser, effectsIncludeInvertWave, effectsIncludeNoteRange } from "../synth/SynthConfig";
 import { BarScrollBar } from "./BarScrollBar";
 import { BeatsPerBarPrompt } from "./BeatsPerBarPrompt";
 import { Change, ChangeGroup } from "./Change";
@@ -11,7 +11,7 @@ import { CustomChipPrompt } from "./CustomChipPrompt";
 import { CustomFilterPrompt } from "./CustomFilterPrompt";
 import { InstrumentExportPrompt } from "./InstrumentExportPrompt";
 import { InstrumentImportPrompt } from "./InstrumentImportPrompt";
-import { EditorConfig, isMobile, prettyNumber, Preset, PresetCategory, cookieVoice, cookieVoiceSampleLink } from "./EditorConfig";
+import { EditorConfig, isMobile, prettyNumber, Preset, PresetCategory, vocalVoiceByPresetId, vocalVoiceSampleLink } from "./EditorConfig";
 import { EuclideanRhythmPrompt } from "./EuclidgenRhythmPrompt";
 import { ExportPrompt } from "./ExportPrompt";
 import "./Layout"; // Imported here for the sake of ensuring this code is transpiled early.
@@ -42,19 +42,21 @@ import { SongDurationPrompt } from "./SongDurationPrompt";
 import { SustainPrompt } from "./SustainPrompt";
 import { SongRecoveryPrompt } from "./SongRecoveryPrompt";
 import { MySongsPrompt } from "./MySongsPrompt";
+import { InstrumentLibraryPrompt } from "./InstrumentLibraryPrompt";
 import { InstallAppPrompt, isRunningAsInstalledApp, onInstallAvailabilityChanged, tryNativeInstall } from "./InstallAppPrompt";
+import { fillModSettingMenu, findModSettingOption, modSettingNameOf, shortModSettingHelp } from "./ModulatorHelp";
 import { RecordingSetupPrompt } from "./RecordingSetupPrompt";
 import { SpectrumEditor, SpectrumEditorPrompt } from "./SpectrumEditor";
 import { CustomThemePrompt } from "./CustomThemePrompt";
 import { ThemePrompt } from "./ThemePrompt";
 import { TipPrompt } from "./TipPrompt";
-import { ChangeTempo, ChangeKeyOctave, ChangeChorus, ChangeEchoDelay, ChangeEchoSustain, ChangeReverb, ChangeVolume, ChangePan, ChangePatternSelection, ChangePatternsPerChannel, ChangePatternNumbers, ChangeSupersawDynamism, ChangeSupersawSpread, ChangeSupersawShape, ChangePulseWidth, ChangeFeedbackAmplitude, ChangeOperatorAmplitude, ChangeOperatorFrequency, ChangeDrumsetEnvelope, ChangePasteInstrument, ChangePreset, pickRandomPresetValue, ChangeRandomGeneratedInstrument, ChangeEQFilterType, ChangeNoteFilterType, ChangeEQFilterSimpleCut, ChangeEQFilterSimplePeak, ChangeNoteFilterSimpleCut, ChangeNoteFilterSimplePeak, ChangeScale, ChangeDetectKey, ChangeKey, ChangeRhythm, ChangeFeedbackType, ChangeAlgorithm, ChangeChipWave, ChangeNoiseWave, ChangeTransition, ChangeToggleEffects, ChangeVibrato, ChangeUnison, ChangeChord, ChangeSong, ChangePitchShift, ChangeDetune, ChangeDistortion, ChangeStringSustain, ChangeBitcrusherFreq, ChangeBitcrusherQuantization, ChangeAddEnvelope, ChangeEnvelopeSpeed, ChangeAddChannelInstrument, ChangeRemoveChannelInstrument, ChangeCustomWave, ChangeOperatorWaveform, ChangeOperatorPulseWidth, ChangeSongTitle, ChangeVibratoDepth, ChangeVibratoSpeed, ChangeVibratoDelay, ChangeVibratoType, ChangePanDelay, ChangeArpeggioSpeed, ChangeFastTwoNoteArp, ChangeClicklessTransition, ChangeAliasing, ChangeSetPatternInstruments, ChangeHoldingModRecording, ChangeChipWavePlayBackwards, ChangeChipWaveStartOffset, ChangeChipWaveLoopEnd, ChangeChipWaveLoopStart, ChangeChipWaveLoopMode, ChangeChipWaveUseAdvancedLoopControls, ChangeDecimalOffset, ChangeUnisonVoices, ChangeUnisonSpread, ChangeUnisonOffset, ChangeUnisonExpression, ChangeUnisonSign, Change6OpFeedbackType, Change6OpAlgorithm, ChangeCustomAlgorythmorFeedback, ChangeRingMod, ChangeRingModHz, ChangeRingModChipWave, ChangeRingModPulseWidth, ChangeGranular, ChangeGrainSize, ChangeGrainAmounts, ChangeGrainRange, ChangeMonophonicTone, ChangePhaserMix, ChangePhaserFreq, ChangePhaserFeedback, ChangePhaserStages, ChangeInvertWave, ChangeUpperLimit, ChangeLowerLimit, pickNextPresetValue } from "./changes";
+import { ChangeTempo, ChangeKeyOctave, ChangeChorus, ChangeEchoDelay, ChangeEchoSustain, ChangeReverb, ChangeVolume, ChangePan, ChangePatternSelection, ChangePatternsPerChannel, ChangePatternNumbers, ChangeSupersawDynamism, ChangeSupersawSpread, ChangeSupersawShape, ChangePulseWidth, ChangeFeedbackAmplitude, ChangeOperatorAmplitude, ChangeOperatorFrequency, ChangeDrumsetEnvelope, ChangePasteInstrument, ChangePreset, pickRandomPresetValue, ChangeRandomGeneratedInstrument, ChangeEQFilterType, ChangeNoteFilterType, ChangeEQFilterSimpleCut, ChangeEQFilterSimplePeak, ChangeNoteFilterSimpleCut, ChangeNoteFilterSimplePeak, ChangeScale, ChangeDetectKey, ChangeKey, ChangeRhythm, ChangeFeedbackType, ChangeAlgorithm, ChangeChipWave, ChangeNoiseWave, ChangeTransition, ChangeToggleEffects, ChangeVibrato, ChangeUnison, ChangeChord, ChangeSong, ChangePitchShift, ChangeDetune, ChangeDistortion, ChangeStringSustain, ChangeBitcrusherFreq, ChangeBitcrusherQuantization, ChangeAddEnvelope, ChangeEnvelopeSpeed, ChangeAddChannelInstrument, ChangeRemoveChannelInstrument, ChangeCustomWave, ChangeOperatorWaveform, ChangeOperatorPulseWidth, ChangeSongTitle, ChangeVibratoDepth, ChangeVibratoSpeed, ChangeVibratoDelay, ChangeVibratoType, ChangePanDelay, ChangeArpeggioSpeed, ChangeFastTwoNoteArp, ChangeClicklessTransition, ChangeAliasing, ChangeSetPatternInstruments, ChangeHoldingModRecording, ChangeChipWavePlayBackwards, ChangeChipWaveStartOffset, ChangeChipWaveLoopEnd, ChangeChipWaveLoopStart, ChangeChipWaveLoopMode, ChangeChipWaveUseAdvancedLoopControls, ChangeDecimalOffset, ChangeUnisonVoices, ChangeUnisonSpread, ChangeUnisonOffset, ChangeUnisonExpression, ChangeUnisonSign, Change6OpFeedbackType, Change6OpAlgorithm, ChangeCustomAlgorythmorFeedback, ChangeRingMod, ChangeRingModHz, ChangeRingModChipWave, ChangeRingModPulseWidth, ChangeGranular, ChangeGrainSize, ChangeGrainAmounts, ChangeGrainRange, ChangeMonophonicTone, ChangePhaserMix, ChangePhaserFreq, ChangePhaserFeedback, ChangePhaserStages, ChangeInvertWave, ChangeUpperLimit, ChangeLowerLimit, pickNextPresetValue, ChangeChannelCount } from "./changes";
 
 import { TrackEditor } from "./TrackEditor";
 import { oscilloscopeCanvas } from "../global/Oscilloscope";
 import { VisualLoopControlsPrompt } from "./VisualLoopControlsPrompt";
 import { SampleLoadingStatusPrompt } from "./SampleLoadingStatusPrompt";
-import { AddSamplesPrompt } from "./AddSamplesPrompt";
+import { AddSamplesPrompt, addLocalAudioFilesAndReload, isAudioFile } from "./AddSamplesPrompt";
 import { ShortenerConfigPrompt } from "./ShortenerConfigPrompt";
 
 const { button, div, input, select, span, optgroup, option, canvas } = HTML;
@@ -78,8 +80,18 @@ function buildHeaderedOptions(header: string, menu: HTMLSelectElement, items: Re
     return menu;
 }
 
-// ViberBox (Cookie): chave usada para lembrar, entre o recarregamento, qual instrumento pediu o Cookie.
-const pendingCookiePresetKey: string = "viberboxPendingCookiePreset";
+// ViberBox: chave usada para lembrar, entre o recarregamento, qual instrumento pediu um sample que a
+// música ainda não tinha (uma voz da FunkandoCoisas Vocals ou um instrumento da biblioteca).
+const pendingInstrumentKey: string = "viberboxPendingInstrument";
+
+// O que aplicar depois do recarregamento: um preset (voz) ou um instrumento salvo (biblioteca).
+interface PendingInstrument {
+    channel: number;
+    instrument: number;
+    presetId?: number;
+    instrumentJson?: any;
+    sampleNames: string[];
+}
 
 function buildPresetOptions(isNoise: boolean, idSet: string): HTMLSelectElement {
     const menu: HTMLSelectElement = select({ id: idSet, class: "presetSelect"});
@@ -1112,6 +1124,17 @@ export class SongEditor {
     private readonly _drumsetGroup: HTMLElement = div({ class: "editor-controls" });
     private readonly _drumsetZoom: HTMLButtonElement = button({ style: "margin-left:0em; padding-left:0.3em; margin-right:0.5em; height:1.5em; max-width: 16px;", onclick: () => this._openPrompt("drumsetSettings") }, "+");
     private readonly _modulatorGroup: HTMLElement = div({ class: "editor-controls" });
+    // ViberBox (modulador): explicação curta embaixo de cada "Setting", guia de 3 passos e contador de uso.
+    private readonly _modHelpLines: HTMLDivElement[] = [];
+    private readonly _modGuide: HTMLDivElement = div({ class: "modGuide" },
+        div({ style: "font-weight: bold; margin-bottom: 0.3em;" }, "How modulators work"),
+        div("1. In \"Channel\", pick what to control: a channel, or \"song\" for the whole song."),
+        div("2. In \"Setting\", pick what changes (volume, panning, an effect...)."),
+        div("3. Draw notes in that modulator's row of the pattern on the left. Higher = bigger value."),
+    );
+    private readonly _modUsageText: HTMLSpanElement = span();
+    private readonly _addModChannelButton: HTMLButtonElement = button({ class: "addModChannelButton", title: "Adds another mod channel with 6 more modulators" }, "+ Add mod channel");
+    private readonly _modUsageRow: HTMLDivElement = div({ class: "modUsageRow" }, this._modUsageText, this._addModChannelButton);
     private readonly _modNameRows: HTMLElement[];
     private readonly _modChannelBoxes: HTMLSelectElement[];
     private readonly _modInstrumentBoxes: HTMLSelectElement[];
@@ -1278,6 +1301,9 @@ export class SongEditor {
         this._envelopeDropdownGroup,
         this.envelopeEditor.container,
     );
+    // ViberBox: botão da biblioteca de instrumentos, sempre visível (o Copy/Paste depende das preferências).
+    private readonly _instrumentLibraryButton: HTMLButtonElement = button({ style: "width: 100%; height: auto; min-height: var(--button-size);", title: "Save this instrument or load one you saved" }, "📚 Instrument Library");
+    private readonly _instrumentLibraryGroup: HTMLDivElement = div({ class: "editor-controls", style: "margin: 0.3em 0;" }, this._instrumentLibraryButton);
     private readonly _instrumentCopyGroup: HTMLDivElement = div({ class: "editor-controls" },
         div({ class: "selectRow" },
             this._instrumentCopyButton,
@@ -1526,7 +1552,7 @@ export class SongEditor {
         window.requestAnimationFrame(this._animate);
         // ViberBox (Cookie): se a página foi recarregada para adicionar o Cookie, aplica ele quando o
         // áudio terminar de carregar (aí o editor já terminou de abrir a música e não desfaz a troca).
-        sampleLoadEvents.addEventListener("sampleloaded", this._applyPendingCookiePreset);
+        sampleLoadEvents.addEventListener("sampleloaded", this._applyPendingInstrument);
 
         if (!("share" in navigator)) {
             //this._fileMenu.removeChild(this._fileMenu.querySelector("[value='shareUrl']")!);
@@ -1639,6 +1665,9 @@ export class SongEditor {
         this._modEnvelopeRows = [];
         this._modEnvelopeBoxes = [];
         this._modTargetIndicators = [];
+        this._modulatorGroup.appendChild(this._modGuide);
+        this._modulatorGroup.appendChild(this._modUsageRow);
+        this._addModChannelButton.addEventListener("click", this._addModChannel);
         for (let mod: number = 0; mod < Config.modCount; mod++) {
 
             let modChannelBox: HTMLSelectElement = select({ style: "width: 100%; color: currentColor; text-overflow:ellipsis;" });
@@ -1654,7 +1683,7 @@ export class SongEditor {
             let modSetBox: HTMLSelectElement = select();
             let modFilterBox: HTMLSelectElement = select();
             let modEnvelopeBox: HTMLSelectElement = select();
-            let modSetRow: HTMLDivElement = div({ class: "selectRow", id: "modSettingText" + mod, style: "margin-bottom: 0.9em; color: currentColor;" }, span({ class: "tip", onclick: () => this._openPrompt("modSet") }, "Setting: "), span({ class: "tip", style: "font-size:x-small;", onclick: () => this._openPrompt("modSetInfo" + mod) }, "?"), div({ class: "selectContainer" }, modSetBox));
+            let modSetRow: HTMLDivElement = div({ class: "selectRow", id: "modSettingText" + mod, style: "margin-bottom: 0.9em; color: currentColor;" }, span({ class: "tip", onclick: () => this._openPrompt("modSet") }, "Setting: "), span({ class: "tip modSetInfoButton", title: "More about this setting", onclick: () => this._openPrompt("modSetInfo" + mod) }, "?"), div({ class: "selectContainer" }, modSetBox));
             let modFilterRow: HTMLDivElement = div({ class: "selectRow", id: "modFilterText" + mod, style: "margin-bottom: 0.9em; color: currentColor;" }, span({ class: "tip", onclick: () => this._openPrompt("modFilter" + mod) }, "Target: "), div({ class: "selectContainer" }, modFilterBox));
             let modEnvelopeRow: HTMLDivElement = div({ class: "selectRow", id: "modEnvelopeText" + mod, style: "margin-bottom: 0.9em; color: currentColor;" }, span({ class: "tip", onclick: () => this._openPrompt("modEnvelope") }, "Envelope: "), div({ class: "selectContainer" }, modEnvelopeBox));
 
@@ -1681,6 +1710,9 @@ export class SongEditor {
             this._modulatorGroup.appendChild(div({ style: "margin: 3px 0; font-weight: bold; margin-bottom: 0.7em; text-align: center; color: " + ColorConfig.secondaryText + "; background: " + ColorConfig.uiWidgetBackground + ";" }, ["Modulator " + (mod + 1), modTarget]));
             this._modulatorGroup.appendChild(modNameRow);
             this._modulatorGroup.appendChild(modSetRow);
+            const modHelpLine: HTMLDivElement = div({ class: "modHelpLine" });
+            this._modHelpLines.push(modHelpLine);
+            this._modulatorGroup.appendChild(modHelpLine);
             this._modulatorGroup.appendChild(modFilterRow);
             this._modulatorGroup.appendChild(modEnvelopeRow);
 
@@ -1698,6 +1730,22 @@ export class SongEditor {
         };
         removeInstallOptionIfInstalled();
         onInstallAvailabilityChanged(removeInstallOptionIfInstalled);
+        // ViberBox: arrastar arquivos de áudio para cima do editor adiciona como samples do aparelho.
+        this.mainLayer.addEventListener("dragover", (event: DragEvent) => {
+            if (event.dataTransfer != null && Array.from(event.dataTransfer.types).indexOf("Files") != -1) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "copy";
+            }
+        });
+        this.mainLayer.addEventListener("drop", (event: DragEvent) => {
+            const files: File[] = event.dataTransfer != null ? Array.from(event.dataTransfer.files) : [];
+            const audioFiles: File[] = files.filter(isAudioFile);
+            if (audioFiles.length == 0) return;
+            event.preventDefault();
+            const names: string = audioFiles.map((file) => file.name).join(", ");
+            if (!window.confirm("Add " + names + " as custom sample" + (audioFiles.length > 1 ? "s" : "") + "? The page will reload (your song is kept).")) return;
+            addLocalAudioFilesAndReload(this.doc, audioFiles).catch((error) => alert("Couldn't save the file in this browser:\n" + error));
+        });
         this._editMenu.addEventListener("change", this._editMenuHandler);
         this._optionsMenu.addEventListener("change", this._optionsMenuHandler);
         this._customWavePresetDrop.addEventListener("change", this._customWavePresetHandler);
@@ -1807,6 +1855,7 @@ export class SongEditor {
         this.mainLayer.addEventListener("keyup", this._whenKeyReleased);
         this.mainLayer.addEventListener("focusin", this._onFocusIn);
         this._instrumentCopyButton.addEventListener("click", this._copyInstrument.bind(this));
+        this._instrumentLibraryButton.addEventListener("click", () => this._openPrompt("instrumentLibrary"));
         this._instrumentPasteButton.addEventListener("click", this._pasteInstrument.bind(this));
         this._instrumentExportButton.addEventListener("click", this._exportInstruments.bind(this));
         this._instrumentImportButton.addEventListener("click", this._importInstruments.bind(this));
@@ -2270,6 +2319,9 @@ export class SongEditor {
                 case "mySongs":
                     this.prompt = new MySongsPrompt(this.doc);
                     break;
+                case "instrumentLibrary":
+                    this.prompt = new InstrumentLibraryPrompt(this.doc, this);
+                    break;
                 case "installApp":
                     this.prompt = new InstallAppPrompt(this.doc);
                     break;
@@ -2605,9 +2657,11 @@ export class SongEditor {
             if (prefs.instrumentButtonsAtTop) {
                 this._instrumentSettingsGroup.insertBefore(this._instrumentExportGroup, this._instrumentSettingsGroup.firstChild);
                 this._instrumentSettingsGroup.insertBefore(this._instrumentCopyGroup, this._instrumentSettingsGroup.firstChild);
+                this._instrumentSettingsGroup.insertBefore(this._instrumentLibraryGroup, this._instrumentSettingsGroup.firstChild);
             } else {
                 this._instrumentSettingsGroup.appendChild(this._instrumentCopyGroup);
                 this._instrumentSettingsGroup.appendChild(this._instrumentExportGroup);
+                this._instrumentSettingsGroup.appendChild(this._instrumentLibraryGroup);
             }
             this._instrumentSettingsGroup.insertBefore(this._instrumentsButtonRow, this._instrumentSettingsGroup.firstChild);
             this._instrumentSettingsGroup.insertBefore(this._instrumentSettingsTextRow, this._instrumentSettingsGroup.firstChild);
@@ -3194,9 +3248,11 @@ export class SongEditor {
             if (prefs.instrumentButtonsAtTop) {
                 this._modulatorGroup.insertBefore(this._instrumentExportGroup, this._modulatorGroup.firstChild);
                 this._modulatorGroup.insertBefore(this._instrumentCopyGroup, this._modulatorGroup.firstChild);
+                this._modulatorGroup.insertBefore(this._instrumentLibraryGroup, this._modulatorGroup.firstChild);
             } else {
                 this._modulatorGroup.appendChild(this._instrumentCopyGroup);
                 this._modulatorGroup.appendChild(this._instrumentExportGroup);
+                this._modulatorGroup.appendChild(this._instrumentLibraryGroup);
             }
 
             this._modulatorGroup.insertBefore(this._instrumentsButtonRow, this._modulatorGroup.firstChild);
@@ -3250,6 +3306,21 @@ export class SongEditor {
 
             this._modulatorGroup.style.display = "";
             this._modulatorGroup.style.color = ColorConfig.getChannelColor(this.doc.song, this.doc.channel).primaryNote;
+
+            // ViberBox: guia de 3 passos (só enquanto nenhum modulador foi configurado) e contador de uso.
+            {
+                const modInstrumentForUsage: Instrument = this.doc.song.channels[this.doc.channel].instruments[this.doc.getCurrentInstrument()];
+                let modsInUse: number = 0;
+                for (let mod: number = 0; mod < Config.modCount; mod++) {
+                    if (modInstrumentForUsage.modChannels[mod] != -2) modsInUse++;
+                }
+                this._modGuide.style.display = modsInUse == 0 ? "" : "none";
+                this._modUsageText.textContent = modsInUse >= Config.modCount
+                    ? "All " + Config.modCount + " in use. Need more?"
+                    : "In use: " + modsInUse + " of " + Config.modCount;
+                this._modUsageRow.classList.toggle("full", modsInUse >= Config.modCount);
+                this._addModChannelButton.disabled = this.doc.song.modChannelCount >= Config.modChannelCountMax;
+            }
 
             for (let mod: number = 0; mod < Config.modCount; mod++) {
 
@@ -3337,7 +3408,8 @@ export class SongEditor {
                 // Build options for modulator settings (based on channel settings)
 
                 if (instrument.modChannels[mod] != -2) {
-                    while (this._modSetBoxes[mod].firstChild) this._modSetBoxes[mod].remove(0);
+                    // ViberBox: apaga tudo, inclusive os grupos (remove(0) só apaga opções e travaria com grupos vazios).
+                    while (this._modSetBoxes[mod].firstChild) this._modSetBoxes[mod].removeChild(this._modSetBoxes[mod].firstChild as ChildNode);
                     const settingList: string[] = [];
                     const unusedSettingList: string[] = [];
 
@@ -3394,7 +3466,8 @@ export class SongEditor {
                             allInstrumentReverbs:      boolean = true,
                             allInstrumentRingMods:     boolean = true,
                             anyInstrumentInvertWave:   boolean = true,
-                            allInstrumentGranulars:    boolean = true;
+                            allInstrumentGranulars:    boolean = true,
+                            anyInstrumentHasVowels:    boolean = false; // ViberBox: voz com vogais (opção "v")
                             
                         let instrumentCandidates: number[] = [];
                         if (modInstrument >= channel.instruments.length) {
@@ -3505,6 +3578,10 @@ export class SongEditor {
                             }
                             if (channel.instruments[instrumentIndex].envelopes.length > 0) {
                                 anyInstrumentHasEnvelopes = true;
+                            }
+                            if (channel.instruments[instrumentIndex].type == InstrumentType.chip) {
+                                const vowelWave = Config.chipWaves[channel.instruments[instrumentIndex].chipWave];
+                                if (vowelWave != undefined && vowelWave.vowelCount != undefined && vowelWave.vowelCount > 1) anyInstrumentHasVowels = true;
                             }
 
                         }
@@ -3656,6 +3733,10 @@ export class SongEditor {
                             settingList.push("invert wave");
                         }
 
+                        if (anyInstrumentHasVowels) {
+                            settingList.push("vowel");
+                        }
+
                         if (anyInstrumentHasEnvelopes) {
                             settingList.push("envelope speed");
                             settingList.push("individual envelope speed");
@@ -3666,17 +3747,14 @@ export class SongEditor {
 
                     }
 
-                    buildOptions(this._modSetBoxes[mod], settingList);
-                    if (unusedSettingList.length > 0) {
-                        this._modSetBoxes[mod].appendChild(option({ selected: false, disabled: true, value: "Add Effect" }, "Add Effect"));
-                        buildOptions(this._modSetBoxes[mod], unusedSettingList);
-                    }
+                    // ViberBox: lista em grupos com nomes claros (o nome interno fica guardado em cada opção).
+                    fillModSettingMenu(this._modSetBoxes[mod], settingList, unusedSettingList);
 
-                    let setIndex: number = settingList.indexOf(Config.modulators[instrument.modulators[mod]].name);
+                    let setIndex: number = settingList.indexOf(Config.modulators[instrument.modulators[mod]].name) == -1 ? -1 : findModSettingOption(this._modSetBoxes[mod], Config.modulators[instrument.modulators[mod]].name);
 
                     // Catch instances where invalid set forced setting to "none"
                     if (setIndex == -1) {
-                        this._modSetBoxes[mod].insertBefore(option({ value: Config.modulators[instrument.modulators[mod]].name, style: "color: red;" }, Config.modulators[instrument.modulators[mod]].name), this._modSetBoxes[mod].children[0]);
+                        this._modSetBoxes[mod].insertBefore(option({ value: Config.modulators[instrument.modulators[mod]].name, "data-mod-name": Config.modulators[instrument.modulators[mod]].name, style: "color: red;" }, Config.modulators[instrument.modulators[mod]].name), this._modSetBoxes[mod].firstChild);
                         this._modSetBoxes[mod].selectedIndex = 0;
                         this._whenSetModSetting(mod, true);
                     }
@@ -3690,6 +3768,11 @@ export class SongEditor {
                     this._modSetBoxes[mod].selectedIndex = 0;
                     this._whenSetModSetting(mod);
                 }
+
+                // ViberBox: explicação curta do que o "Setting" escolhido faz, sempre visível.
+                const modHelpText: string = instrument.modChannels[mod] == -2 ? "" : shortModSettingHelp(instrument.modulators[mod]);
+                this._modHelpLines[mod].textContent = modHelpText;
+                this._modHelpLines[mod].style.display = modHelpText == "" ? "none" : "";
 
                 //Hide instrument select if channel is "none" or "song"
                 //Hopefully the !. don't ruin something...
@@ -5319,8 +5402,8 @@ export class SongEditor {
     private _randomPreset(): void {
         const isNoise: boolean = this.doc.song.getChannelIsNoise(this.doc.channel);
         let presetValue: number = pickRandomPresetValue(isNoise,this.doc.prefs.rollNoveltyPresets)
-        // ViberBox (Cookie): se sortear o Cookie sem o sample na música, sorteia de novo em vez de recarregar a página.
-        for (let tries: number = 0; tries < 20 && presetValue == cookieVoice.presetId && !this._songHasCookieVoice(); tries++) {
+        // ViberBox (vozes): se sortear uma voz sem o sample na música, sorteia de novo em vez de recarregar a página.
+        for (let tries: number = 0; tries < 20 && vocalVoiceByPresetId(presetValue) != null && !this._songHasSample(vocalVoiceByPresetId(presetValue)!.name, true); tries++) {
             presetValue = pickRandomPresetValue(isNoise, this.doc.prefs.rollNoveltyPresets);
         }
 
@@ -5436,80 +5519,93 @@ export class SongEditor {
                     break;
             }
             this.doc.notifier.changed();
-        } else if (parseInt(preset) == cookieVoice.presetId && !this._songHasCookieVoice()) {
-            this._addCookieVoiceAndReload();
+        } else if (vocalVoiceByPresetId(parseInt(preset)) != null && !this._songHasSample(vocalVoiceByPresetId(parseInt(preset))!.name, true)) {
+            const voice = vocalVoiceByPresetId(parseInt(preset))!;
+            this.addSamplesAndApplyAfterReload([vocalVoiceSampleLink(voice)], { presetId: voice.presetId, sampleNames: [voice.name] });
         } else {
             this.doc.record(new ChangePreset(this.doc, parseInt(preset)));
         }
     }
 
-    // ViberBox (Cookie): o Cookie só funciona se a música tiver o sample dele carregado.
-    private _songHasCookieVoice(): boolean {
+    // ViberBox: a música já tem um sample com esse nome? (vozes exigem as vogais configuradas)
+    private _songHasSample(name: string, needsVowels: boolean = false): boolean {
         for (let i: number = Config.firstIndexForSamplesInChipWaveList; i < Config.chipWaves.length; i++) {
             const chipWave = Config.chipWaves[i];
-            if (chipWave.name == cookieVoice.name && chipWave.vowelCount != undefined && chipWave.vowelCount > 1) return true;
+            if (chipWave.name != name) continue;
+            if (!needsVowels || (chipWave.vowelCount != undefined && chipWave.vowelCount > 1)) return true;
         }
         return false;
     }
 
-    // ViberBox (Cookie): o áudio do Cookie já terminou de carregar (as vogais só existem depois disso).
-    private _cookieVoiceIsLoaded(): boolean {
+    // ViberBox: o áudio desse sample já terminou de carregar?
+    private _sampleIsLoaded(name: string): boolean {
         for (let i: number = Config.firstIndexForSamplesInChipWaveList; i < Config.chipWaves.length; i++) {
-            const chipWave = Config.chipWaves[i];
-            if (chipWave.name == cookieVoice.name && chipWave.vowelSamples != undefined) return true;
+            if (Config.chipWaves[i].name == name && sampleLoadingState.statusTable[i] == SampleLoadingStatus.loaded) return true;
         }
         return false;
     }
 
-    // ViberBox (Cookie): acrescenta o sample do Cookie no FIM da lista de samples da música (no fim,
-    // para os samples que já existem não mudarem de posição), anota qual instrumento pediu o Cookie
-    // e recarrega a página, igual ao botão Okay da janela Add Samples. Ao abrir de novo, o
-    // _applyPendingCookiePreset aplica o Cookie nesse instrumento.
-    private _addCookieVoiceAndReload(): void {
-        const sampleLinks: string[] = EditorConfig.customSamples != null ? EditorConfig.customSamples.slice() : [];
-        sampleLinks.push(cookieVoiceSampleLink());
-        EditorConfig.customSamples = sampleLinks;
+    // ViberBox: acrescenta samples no FIM da lista da música (no fim, para os que já existem não
+    // mudarem de posição), anota o que aplicar no instrumento atual e recarrega a página, igual ao
+    // botão Okay da janela Add Samples. Ao abrir de novo, o _applyPendingInstrument aplica.
+    public addSamplesAndApplyAfterReload(sampleLinks: string[], what: { presetId?: number, instrumentJson?: any, sampleNames: string[] }): void {
+        const links: string[] = EditorConfig.customSamples != null ? EditorConfig.customSamples.slice() : [];
+        for (const link of sampleLinks) {
+            if (links.indexOf(link) == -1) links.push(link);
+        }
+        EditorConfig.customSamples = links;
         Config.willReloadForCustomSamples = true;
+        const pending: PendingInstrument = {
+            channel: this.doc.channel,
+            instrument: this.doc.getCurrentInstrument(),
+            presetId: what.presetId,
+            instrumentJson: what.instrumentJson,
+            sampleNames: what.sampleNames,
+        };
         try {
-            window.sessionStorage.setItem(pendingCookiePresetKey, JSON.stringify({
-                channel: this.doc.channel,
-                instrument: this.doc.getCurrentInstrument(),
-            }));
+            window.sessionStorage.setItem(pendingInstrumentKey, JSON.stringify(pending));
         } catch (error) {
-            // Sem sessionStorage o sample é adicionado do mesmo jeito; só falta escolher o Cookie no menu.
+            // Sem sessionStorage o sample é adicionado do mesmo jeito; só falta aplicar à mão.
         }
         window.location.hash = this.doc.song.toBase64String();
         // Recarregar rápido demais deixa a página presa (mesmo cuidado do AddSamplesPrompt).
         setTimeout(() => { location.reload(); }, 50);
     }
 
-    // ViberBox (Cookie): depois do recarregamento, aplica o Cookie no instrumento que pediu.
-    // Roda a cada sample carregado; só age quando há um pedido anotado e o Cookie já está pronto.
-    private _applyPendingCookiePreset = (): void => {
-        let pending: { channel: number, instrument: number } | null = null;
+    // ViberBox: depois do recarregamento, aplica a voz/instrumento no instrumento que pediu.
+    // Roda a cada sample carregado; só age quando há um pedido anotado e todos os samples dele estão prontos.
+    private _applyPendingInstrument = (): void => {
+        let pending: PendingInstrument | null = null;
         try {
-            const text: string | null = window.sessionStorage.getItem(pendingCookiePresetKey);
+            const text: string | null = window.sessionStorage.getItem(pendingInstrumentKey);
             if (text != null) pending = JSON.parse(text);
         } catch (error) {
             pending = null;
         }
         if (pending == null) {
-            sampleLoadEvents.removeEventListener("sampleloaded", this._applyPendingCookiePreset);
+            sampleLoadEvents.removeEventListener("sampleloaded", this._applyPendingInstrument);
             return;
         }
-        if (!this._cookieVoiceIsLoaded()) return; // espera o próximo sample terminar de carregar
-        sampleLoadEvents.removeEventListener("sampleloaded", this._applyPendingCookiePreset);
+        for (const name of pending.sampleNames) {
+            if (!this._sampleIsLoaded(name)) return; // espera o próximo sample terminar de carregar
+        }
+        sampleLoadEvents.removeEventListener("sampleloaded", this._applyPendingInstrument);
         try {
-            window.sessionStorage.removeItem(pendingCookiePresetKey);
+            window.sessionStorage.removeItem(pendingInstrumentKey);
         } catch (error) {
-            // Se não der para apagar, o pedido só é ignorado na próxima vez (o Cookie já estará aplicado).
+            // Se não der para apagar, o pedido só se repete uma vez (no mesmo instrumento).
         }
         const channel = this.doc.song.channels[pending.channel];
         if (channel == undefined || pending.instrument >= channel.instruments.length) return;
-        if (this.doc.song.getChannelIsNoise(pending.channel) || this.doc.song.getChannelIsMod(pending.channel)) return;
         this.doc.selection.setChannelBar(pending.channel, this.doc.bar);
         this.doc.viewedInstrument[pending.channel] = pending.instrument;
-        this.doc.record(new ChangePreset(this.doc, cookieVoice.presetId));
+        if (pending.presetId != undefined) {
+            if (this.doc.song.getChannelIsNoise(pending.channel) || this.doc.song.getChannelIsMod(pending.channel)) return;
+            this.doc.record(new ChangePreset(this.doc, pending.presetId));
+        } else if (pending.instrumentJson != undefined) {
+            if (pending.instrumentJson["isDrum"] != this.doc.song.getChannelIsNoise(pending.channel) || pending.instrumentJson["isMod"] != this.doc.song.getChannelIsMod(pending.channel)) return;
+            this.doc.record(new ChangePasteInstrument(this.doc, channel.instruments[pending.instrument], pending.instrumentJson));
+        }
         // Fora de um clique ninguém redesenha a tela sozinho, então avisa o editor aqui.
         this.doc.notifier.notifyWatchers();
     }
@@ -5579,10 +5675,21 @@ export class SongEditor {
         this._piano.forceRender();
     }
 
+    // ViberBox: botão "+ Add mod channel" do painel. Cria mais um canal de modulação (com mais 6 modulators)
+    // e já seleciona ele, sem precisar passar por Edit > Channel Settings.
+    private _addModChannel = (): void => {
+        const song = this.doc.song;
+        if (song.modChannelCount >= Config.modChannelCountMax) return;
+        const group: ChangeGroup = new ChangeGroup();
+        group.append(new ChangeChannelCount(this.doc, song.pitchChannelCount, song.noiseChannelCount, song.modChannelCount + 1));
+        this.doc.record(group);
+        this.doc.selection.setChannelBar(song.getChannelCount() - 1, this.doc.bar);
+    }
+
     private _whenSetModSetting = (mod: number, invalidIndex: boolean = false): void => {
         let text: string = "none";
         if (this._modSetBoxes[mod].selectedIndex != -1) {
-            text = this._modSetBoxes[mod].children[this._modSetBoxes[mod].selectedIndex].textContent as string;
+            text = modSettingNameOf(this._modSetBoxes[mod].options[this._modSetBoxes[mod].selectedIndex]); // ViberBox: nome interno, não o texto visível
 
             if (invalidIndex) {
                 // A setting is invalid (not in instrument's effects). It will be the first index. Allow it, but mark it as red.

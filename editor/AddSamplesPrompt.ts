@@ -2,8 +2,42 @@ import { HTML, SVG } from "imperative-html/dist/esm/elements-strict";
 import { Dictionary, Config } from "../synth/SynthConfig";
 import { clamp, parseFloatWithDefault, parseIntWithDefault } from "../synth/synth";
 import { ColorConfig } from "./ColorConfig";
-import { EditorConfig, cookieVoice, cookieVoiceUrl } from "./EditorConfig";
+import { EditorConfig, VocalVoice, vocalVoices, vocalVoiceUrl } from "./EditorConfig";
 import { SongDocument } from "./SongDocument";
+import { isLocalSampleUrl, localSampleNameOf, storeLocalSample } from "../synth/LocalSamples";
+
+// ViberBox: tipos de arquivo de áudio aceitos ao carregar do aparelho.
+export const localAudioFileAccept: string = "audio/*,.wav,.mp3,.ogg,.flac,.m4a";
+
+export function isAudioFile(file: File): boolean {
+    return file.type.indexOf("audio/") == 0 || /\.(wav|mp3|ogg|flac|m4a|aiff?)$/i.test(file.name);
+}
+
+// ViberBox: guarda arquivos de áudio do aparelho e devolve os endereços "local:..." deles.
+export async function storeLocalAudioFiles(files: File[]): Promise<string[]> {
+    const urls: string[] = [];
+    for (const file of files) {
+        if (!isAudioFile(file)) continue;
+        urls.push(await storeLocalSample(file.name, await file.arrayBuffer()));
+    }
+    return urls;
+}
+
+// ViberBox: usado ao arrastar arquivos de áudio para o editor. Guarda os arquivos, coloca no fim
+// da lista de samples (sem repetir) e recarrega a página, igual ao "Okay" desta janela.
+export async function addLocalAudioFilesAndReload(doc: SongDocument, files: File[]): Promise<number> {
+    const urls: string[] = await storeLocalAudioFiles(files);
+    if (urls.length == 0) return 0;
+    const current: string[] = EditorConfig.customSamples != null ? EditorConfig.customSamples.slice() : [];
+    for (const url of urls) {
+        if (current.indexOf(url) == -1) current.push(url);
+    }
+    EditorConfig.customSamples = current;
+    Config.willReloadForCustomSamples = true;
+    window.location.hash = doc.song.toBase64String();
+    setTimeout(() => { location.reload(); }, 50);
+    return urls.length;
+}
 
 const { div, input, button, a, code, textarea, details, summary, span, ul, li, select, option, h2 } = HTML;
 
@@ -20,20 +54,20 @@ interface SampleEntry {
     vowelCount?: number; // ViberBox (vogais): opção "v" do link, guardada para não sumir ao salvar.
 }
 
-// ViberBox: a voz Cookie como entrada da lista de samples. Os valores vêm de cookieVoice
-// (EditorConfig.ts), os mesmos usados pelo Cookie da categoria "FunkandoCoisas Vocals".
-function makeCookieVoiceEntry(): SampleEntry {
+// ViberBox: uma voz da FunkandoCoisas Vocals como entrada da lista de samples. Os valores vêm de
+// vocalVoices (EditorConfig.ts), os mesmos usados pelo menu Type.
+function makeVocalVoiceEntry(voice: VocalVoice): SampleEntry {
     return {
-        url: cookieVoiceUrl(),
+        url: vocalVoiceUrl(voice),
         sampleRate: 44100,
-        rootKey: cookieVoice.rootKey,
+        rootKey: voice.rootKey,
         percussion: false,
-        chipWaveLoopStart: cookieVoice.loopStart,
-        chipWaveLoopEnd: cookieVoice.loopEnd,
+        chipWaveLoopStart: voice.loopStart,
+        chipWaveLoopEnd: voice.loopEnd,
         chipWaveStartOffset: null,
         chipWaveLoopMode: 0,
         chipWavePlayBackwards: false,
-        vowelCount: cookieVoice.vowels,
+        vowelCount: voice.vowels,
     };
 }
 
@@ -59,11 +93,21 @@ export class AddSamplesPrompt {
     private readonly _addSampleButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size);" }, "Add sample");
     private readonly _entryContainer: HTMLDivElement = div();
     private readonly _addMultipleSamplesButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size); margin-left: 0.5em;" }, "Add multiple samples");
-    private readonly _addCookieVoiceButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size); margin-left: 0.5em;", title: "Calanzins chromatic voice: the vowel changes on every semitone" }, "Add Cookie voice");
+    // ViberBox: um botão "Add <voz> voice" para cada voz da FunkandoCoisas Vocals.
+    private readonly _addVocalVoiceButtons: HTMLButtonElement[] = vocalVoices.map((voice) =>
+        button({ style: "height: auto; min-height: var(--button-size); margin-left: 0.5em;", title: voice.description }, "Add " + voice.name + " voice"));
+    // ViberBox: carregar um arquivo de áudio do próprio aparelho (estilo Audio File Processor do LMMS).
+    private readonly _localFileInput: HTMLInputElement = input({ type: "file", accept: localAudioFileAccept, multiple: true, style: "display: none;" });
+    private readonly _addLocalFileButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size); margin-top: 0.5em; width: 100%;", title: "Use a .wav/.mp3/.ogg from your device as an instrument. It is saved in this browser; the song link only remembers its name." }, "📂 Load audio file from this device...");
+    private readonly _localFileNote: HTMLDivElement = div({ style: `margin-top: 0.3em; font-size: 0.85em; color: ${ColorConfig.secondaryText};` },
+        "Tip: you can also drag audio files onto the editor. Files from your device only play on devices that have the same file loaded.");
     private readonly _addSamplesAreaBottom: HTMLDivElement = div({ style: "margin-top: 0.5em;" },
         this._addSampleButton,
         this._addMultipleSamplesButton,
-        this._addCookieVoiceButton
+        ...this._addVocalVoiceButtons,
+        this._addLocalFileButton,
+        this._localFileInput,
+        this._localFileNote,
     );
     private readonly _instructionsLink: HTMLAnchorElement = a({ href: "#" }, "Here's more information and some instructions on how to use custom samples in JukeBox.");
     private readonly _description: HTMLDivElement = div(
@@ -171,7 +215,9 @@ export class AddSamplesPrompt {
         }
         this._addSampleButton.addEventListener("click", this._whenAddSampleClicked);
         this._addMultipleSamplesButton.addEventListener("click", this._whenAddMultipleSamplesClicked);
-        this._addCookieVoiceButton.addEventListener("click", this._whenAddCookieVoiceClicked);
+        this._addVocalVoiceButtons.forEach((voiceButton, index) => voiceButton.addEventListener("click", () => this._addVocalVoice(vocalVoices[index])));
+        this._addLocalFileButton.addEventListener("click", this._whenAddLocalFileClicked);
+        this._localFileInput.addEventListener("change", this._whenLocalFilesChosen);
         this._bulkAddConfirmButton.addEventListener("click", this._whenBulkAddConfirmClicked);
         this._okayButton.addEventListener("click", this._saveChanges);
         this._cancelButton.addEventListener("click", this._close);
@@ -187,7 +233,8 @@ export class AddSamplesPrompt {
         }
         this._addSampleButton.removeEventListener("click", this._whenAddSampleClicked);
         this._addMultipleSamplesButton.removeEventListener("click", this._whenAddMultipleSamplesClicked);
-        this._addCookieVoiceButton.removeEventListener("click", this._whenAddCookieVoiceClicked);
+        this._addLocalFileButton.removeEventListener("click", this._whenAddLocalFileClicked);
+        this._localFileInput.removeEventListener("change", this._whenLocalFilesChosen);
         this._bulkAddConfirmButton.removeEventListener("click", this._whenBulkAddConfirmClicked);
         this._okayButton.removeEventListener("click", this._saveChanges);
         this._cancelButton.removeEventListener("click", this._close);
@@ -228,17 +275,57 @@ export class AddSamplesPrompt {
         this._render(true);
     }
 
-    // ViberBox: adiciona a voz Cookie no fim da lista (uma vez só). Depois do Okay, ela aparece
+    // ViberBox: adiciona uma voz no fim da lista (uma vez só). Depois do Okay, ela aparece
     // no menu de instrumentos junto com os outros samples personalizados.
-    private _whenAddCookieVoiceClicked = (event: Event): void => {
-        const cookieEntry: SampleEntry = makeCookieVoiceEntry();
+    private _addVocalVoice = (voice: VocalVoice): void => {
+        const voiceEntry: SampleEntry = makeVocalVoiceEntry(voice);
         for (const entry of this._entries) {
-            if (entry.url.trim() === cookieEntry.url) return;
+            if (entry.url.trim() === voiceEntry.url) return;
         }
         if (this._entries.length >= this._maxSamples) return;
         const entryIndex: number = this._entries.length;
-        this._entries.push(cookieEntry);
+        this._entries.push(voiceEntry);
         this._entryOptionsDisplayStates[entryIndex] = false;
+        this._reconfigureAddSampleButton();
+        this._render(true);
+    }
+
+    private _whenAddLocalFileClicked = (event: Event): void => {
+        this._localFileInput.value = "";
+        this._localFileInput.click();
+    }
+
+    // Guarda os arquivos escolhidos e põe cada um como uma linha nova da lista (sem repetir).
+    private _whenLocalFilesChosen = async (event: Event): Promise<void> => {
+        const files: File[] = this._localFileInput.files != null ? Array.from(this._localFileInput.files) : [];
+        if (files.length == 0) return;
+        this._addLocalFileButton.disabled = true;
+        this._addLocalFileButton.textContent = "Loading...";
+        try {
+            const urls: string[] = await storeLocalAudioFiles(files);
+            for (const url of urls) {
+                if (this._entries.length >= this._maxSamples) break;
+                if (this._entries.some((entry) => entry.url.trim() === url)) continue;
+                const entryIndex: number = this._entries.length;
+                this._entries.push({
+                    url: url,
+                    sampleRate: 44100,
+                    rootKey: 60,
+                    percussion: false,
+                    chipWaveLoopStart: null,
+                    chipWaveLoopEnd: null,
+                    chipWaveStartOffset: null,
+                    chipWaveLoopMode: null,
+                    chipWavePlayBackwards: false,
+                });
+                this._entryOptionsDisplayStates[entryIndex] = false;
+            }
+            if (urls.length < files.length) alert("Some files were skipped because they are not audio files.");
+        } catch (error) {
+            alert("Couldn't save the file in this browser:\n" + error);
+        }
+        this._addLocalFileButton.disabled = false;
+        this._addLocalFileButton.textContent = "📂 Load audio file from this device...";
         this._reconfigureAddSampleButton();
         this._render(true);
     }
@@ -659,6 +746,7 @@ export class AddSamplesPrompt {
     }
 
     private _getSampleName = (entry: SampleEntry): string => {
+        if (isLocalSampleUrl(entry.url.trim())) return localSampleNameOf(entry.url.trim()) + " (this device)";
         try {
             const parsedUrl: URL = new URL(entry.url);
             return decodeURIComponent(parsedUrl.pathname.replace(/^([^\/]*\/)+/, ""));

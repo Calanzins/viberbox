@@ -10,11 +10,14 @@ import { ChangeGroup } from "./Change";
 import { removeDuplicatePatterns, ChangeSong, ChangeReplacePatterns } from "./changes";
 import { AnalogousDrum, analogousDrumMap, MidiChunkType, MidiFileFormat, MidiEventType, MidiControlEventMessage, MidiMetaEventMessage, MidiRegisteredParameterNumberMSB, MidiRegisteredParameterNumberLSB, midiVolumeToVolumeMult, midiExpressionToVolumeMult } from "./Midi";
 import { ArrayBufferReader } from "./ArrayBufferReader";
+import { readZip, ZipEntry } from "./ZipWriter";
+import { songZipFormat, songZipManifestName } from "./ExportPrompt";
+import { isLocalSampleUrl, storeLocalSampleForUrl } from "../synth/LocalSamples";
 
 const { button, p, div, h2, input, select, option } = HTML;
 
 export class ImportPrompt implements Prompt {
-    private readonly _fileInput: HTMLInputElement = input({ type: "file", accept: ".json,application/json,.mid,.midi,audio/midi,audio/x-midi" });
+    private readonly _fileInput: HTMLInputElement = input({ type: "file", accept: ".json,application/json,.mid,.midi,audio/midi,audio/x-midi,.zip,application/zip" });
     private readonly _cancelButton: HTMLButtonElement = button({ class: "cancelButton" });
     private readonly _modeImportSelect: HTMLSelectElement = select({ style: "width: 100%;" },
         option({ value: "auto" }, "Auto-detect mode (for json)"),
@@ -37,6 +40,9 @@ export class ImportPrompt implements Prompt {
         ),
         p({ style: "text-align: left; margin: 0.5em 0;" },
             "BeepBox can also (crudely) import .mid files. There are many tools available for creating .mid files. Shorter and simpler songs are more likely to work well.",
+        ),
+        p({ style: "text-align: left; margin: 0.5em 0;" },
+            "ViberBox can also open a .zip made with \"Export song + its samples\": the audio files inside are saved in this browser and the song opens ready to play.",
         ),
         this._modeImportSelect,
         this._fileInput,
@@ -73,6 +79,8 @@ export class ImportPrompt implements Prompt {
                 this._doc.record(new ChangeSong(this._doc, <string>reader.result, this._modeImportSelect.value), true, true);
             });
             reader.readAsText(file);
+        } else if (extension == "zip") {
+            this._importSongZip(file);
         } else if (extension == "midi" || extension == "mid") {
             const reader: FileReader = new FileReader();
             reader.addEventListener("load", (event: Event): void => {
@@ -83,6 +91,36 @@ export class ImportPrompt implements Prompt {
             reader.readAsArrayBuffer(file);
         } else {
             console.error("Unrecognized file extension.");
+            this._close();
+        }
+    }
+
+    // ViberBox: abre o .zip de "música + samples". Guarda cada arquivo de áudio no endereço "local:"
+    // que a música espera e abre a música recarregando a página (os samples só entram no recarregar).
+    private _importSongZip = async (file: File): Promise<void> => {
+        try {
+            const entries: ZipEntry[] = await readZip(await file.arrayBuffer());
+            // Procura a descrição em qualquer pasta (caso a pessoa tenha recompactado dentro de uma pasta).
+            const manifestEntry: ZipEntry | undefined = entries.find((entry) => entry.name == songZipManifestName || entry.name.slice(-(songZipManifestName.length + 1)) == "/" + songZipManifestName);
+            if (manifestEntry == undefined) throw new Error("This .zip wasn't made by ViberBox's \"Export song + its samples\".");
+            const folder: string = manifestEntry.name.slice(0, manifestEntry.name.length - songZipManifestName.length);
+            const manifest: any = JSON.parse(new TextDecoder().decode(manifestEntry.data));
+            if (manifest.format != songZipFormat || typeof manifest.song != "string") throw new Error("This .zip has an unknown format.");
+            const missing: string[] = [];
+            for (const sample of (manifest.samples || [])) {
+                if (typeof sample.url != "string" || !isLocalSampleUrl(sample.url)) continue;
+                const sampleEntry: ZipEntry | undefined = entries.find((entry) => entry.name == folder + sample.file);
+                if (sampleEntry == undefined) { missing.push(String(sample.file)); continue; }
+                const data: Uint8Array = sampleEntry.data;
+                await storeLocalSampleForUrl(sample.url, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer);
+            }
+            if (missing.length > 0) alert("These files were missing from the .zip: " + missing.join(", "));
+            this._doc.prompt = null;
+            Config.willReloadForCustomSamples = true;
+            window.location.hash = manifest.song;
+            setTimeout(() => { location.reload(); }, 50);
+        } catch (error) {
+            alert("Couldn't open this .zip:\n" + (error instanceof Error ? error.message : error));
             this._close();
         }
     }

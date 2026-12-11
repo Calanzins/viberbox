@@ -547,6 +547,62 @@ html {
 .beepboxEditor .overlapBar {
 	display: none;
 }
+/* ViberBox (modulador): guia de 3 passos, contador de uso, explicação curta e "?" mais visível. */
+.beepboxEditor .modGuide {
+	font-size: 0.8em;
+	line-height: 1.3;
+	color: var(--primary-text);
+	background: var(--ui-widget-background);
+	border-radius: 4px;
+	padding: 0.5em 0.6em;
+	margin: 0.2em 0 0.7em 0;
+}
+.beepboxEditor .modGuide > div + div {
+	margin-top: 0.25em;
+}
+.beepboxEditor .modUsageRow {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.4em;
+	font-size: 0.8em;
+	color: var(--secondary-text);
+	margin: 0 0 0.7em 0;
+}
+.beepboxEditor .modUsageRow.full {
+	color: var(--primary-text);
+	font-weight: bold;
+}
+.beepboxEditor .addModChannelButton {
+	width: auto;
+	flex-shrink: 0;
+	padding: 0 0.6em;
+	height: 1.8em;
+	font-size: 1em;
+}
+.beepboxEditor .modUsageRow.full .addModChannelButton {
+	background: var(--ui-widget-focus);
+}
+.beepboxEditor .modHelpLine {
+	font-size: 0.72em;
+	line-height: 1.25;
+	color: var(--secondary-text);
+	margin: -0.55em 0 0.9em 0;
+}
+.beepboxEditor .modSetInfoButton {
+	display: inline-block;
+	width: 1.2em;
+	height: 1.2em;
+	line-height: 1.2em;
+	text-align: center;
+	border-radius: 50%;
+	font-size: 0.75em;
+	font-weight: bold;
+	margin: 0 0.3em;
+	background: var(--ui-widget-background);
+	color: var(--primary-text);
+}
 .beepboxEditor .zoomInButton {
 	top: 10px;
 }

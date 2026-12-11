@@ -12423,13 +12423,21 @@ export class Synth {
             }
             // advloop addition
 
-            // ViberBox (vogais): no começo da nota, escolhe a vogal pela altura absoluta.
-            // Igual ao chromatic: C = 1ª vogal, C# = 2ª, D = 3ª, D# = 4ª, E volta para a 1ª...
+            // ViberBox (vogais): no começo da nota, escolhe a vogal.
+            // - Com o modulador "Vowel" em 1, 2, 3...: canta essa vogal (acima do total, a última).
+            // - Sem o modulador, ou com ele em 0: pela altura absoluta, igual ao chromatic:
+            //   C = 1ª vogal, C# = 2ª, D = 3ª, D# = 4ª, E volta para a 1ª...
             const vowelChipWave: ChipWave | undefined = instrument.type == InstrumentType.chip ? Config.chipWaves[instrument.chipWave] : undefined;
             if (vowelChipWave != undefined && vowelChipWave.vowelSamples != undefined) {
                 const vowelCount: number = vowelChipWave.vowelSamples.length;
+                const vowelSetting: number = Config.modulators.dictionary["vowel"].index;
+                const chosenVowel: number = this.isModActive(vowelSetting, channelIndex, tone.instrumentIndex) ? Math.round(this.getModValue(vowelSetting, channelIndex, tone.instrumentIndex, false)) : 0;
+                if (chosenVowel >= 1) {
+                    tone.vowelIndex = Math.min(chosenVowel, vowelCount) - 1;
+                } else {
                 const absolutePitch: number = Config.keys[song.key].basePitch + Config.pitchesPerOctave * song.octave + tone.pitches[0];
                 tone.vowelIndex = ((absolutePitch % vowelCount) + vowelCount) % vowelCount;
+                }
             } else {
                 tone.vowelIndex = -1;
             }

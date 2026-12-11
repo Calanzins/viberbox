@@ -5,6 +5,7 @@ import { SongDocument } from "./SongDocument";
 import { HTML, SVG } from "imperative-html/dist/esm/elements-strict";
 import { ColorConfig } from "./ColorConfig";
 import { Instrument } from "../synth/synth";
+import { friendlyModSettingName, modulatorRangeText } from "./ModulatorHelp";
 
 export class Piano {
     private readonly _pianoContainer: HTMLDivElement = HTML.div({ style: "width: 100%; height: 100%; display: flex; flex-direction: column-reverse; align-items: stretch;" });
@@ -22,6 +23,7 @@ export class Piano {
     private readonly _pianoLabels: HTMLDivElement[] = [];
     private readonly _modFirstLabels: SVGTextElement[] = [];
     private readonly _modSecondLabels: SVGTextElement[] = [];
+    private readonly _modKeys: HTMLDivElement[] = []; // ViberBox: para mostrar a dica ao passar o mouse
     private readonly _modCountLabels: SVGTextElement[] = [];
     private readonly _modCountRects: SVGRectElement[] = [];
 
@@ -92,6 +94,7 @@ export class Piano {
 
             const modKey: HTMLDivElement = HTML.div({ class: "modulator-button", style: "background: " + ColorConfig.modLabelPrimary + ";" }, flexContainer);
             this._modContainer.appendChild(modKey);
+            this._modKeys.push(modKey);
             this._modFirstLabels.push(firstRowText);
             this._modSecondLabels.push(secondRowText);
             this._modCountLabels.push(countText);
@@ -526,6 +529,7 @@ export class Piano {
                 secondLabel.style.fill = useSecondColor;
                 secondLabel.textContent = usingSecondRow ? secondRow : "Not set";
                 modCountLabel.textContent = "" + (Config.modCount - j);
+                this._modKeys[j].title = this._modKeyTooltip(instrument, Config.modCount - j - 1);
                 modCountRect.style.fill = usingMod ? ColorConfig.indicatorPrimary : ColorConfig.modLabelSecondaryText;
 
                 // Check if text is too long, if name is set
@@ -556,6 +560,29 @@ export class Piano {
             }
         }
         this._updatePreview();
+    }
+
+    // ViberBox: dica de cada linha do modulador: o que ela controla, em palavras, e a faixa de valores.
+    private _modKeyTooltip(instrument: Instrument, mod: number): string {
+        const channelIndex: number = instrument.modChannels[mod];
+        if (channelIndex == -2) return "Modulator " + (mod + 1) + ": not set yet. Pick a Channel and a Setting in the panel on the right.";
+        let target: string = "the whole song";
+        if (channelIndex >= 0) {
+            const song = this._doc.song;
+            const channel = song.channels[channelIndex];
+            const isNoise: boolean = channelIndex >= song.pitchChannelCount;
+            target = channel.name != "" ? channel.name : (isNoise ? "noise " + (channelIndex - song.pitchChannelCount + 1) : "pitch " + (channelIndex + 1));
+            if (channel.instruments.length > 1) {
+                const instrumentIndex: number = instrument.modInstruments[mod];
+                target += instrumentIndex == channel.instruments.length ? " (all instruments)" : instrumentIndex > channel.instruments.length ? " (active instruments)" : " (instrument " + (instrumentIndex + 1) + ")";
+            }
+        }
+        const modulator = Config.modulators[instrument.modulators[mod]];
+        if (modulator == undefined || modulator.name == "none") return "Modulator " + (mod + 1) + ": controls " + target + ", but no Setting is picked yet.";
+        const range: string[] = modulatorRangeText(instrument.modulators[mod]).split(" – ");
+        return "Modulator " + (mod + 1) + ": " + friendlyModSettingName(modulator.name) + " of " + target + "."
+            + (range.length == 2 ? "\nBottom of the row = " + range[0] + ", top = " + range[1] + "." : "")
+            + "\nDraw notes in this row; higher = bigger value.";
     }
 
     public static getPitchName(pitchNameIndex: number, scaleIndex: number, baseVisibleOctave: number): string {

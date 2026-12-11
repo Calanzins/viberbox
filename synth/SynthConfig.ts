@@ -20,6 +20,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+import { isLocalSampleUrl, loadLocalSample, localSampleNameOf, MissingLocalSampleError } from "./LocalSamples";
+
 export interface Dictionary<T> {
     [K: string]: T;
 }
@@ -389,14 +391,25 @@ export async function startLoadingSample(url: string, chipWaveIndex: number, pre
             url = joined;
         }
     }
-    fetch(url).then((response) => {
+    // ViberBox: "local:..." vem do armazenamento do navegador (arquivo carregado deste aparelho);
+    // o resto continua vindo da internet como antes.
+    const bytesPromise: Promise<ArrayBuffer> = isLocalSampleUrl(url)
+	? loadLocalSample(url).then((data) => {
+	    if (data == null) {
+		sampleLoadingState.statusTable[chipWaveIndex] = SampleLoadingStatus.error;
+		return Promise.reject(new MissingLocalSampleError(localSampleNameOf(url)));
+	    }
+	    return data;
+	})
+	: fetch(url).then((response) => {
 	if (!response.ok) {
 	    // @TODO: Be specific with the error handling.
 	    sampleLoadingState.statusTable[chipWaveIndex] = SampleLoadingStatus.error;
 	    return Promise.reject(new Error("Couldn't load sample"));
 	}
 	return response.arrayBuffer();
-    }).then((arrayBuffer) => {
+    });
+    bytesPromise.then((arrayBuffer) => {
 	return sampleLoaderAudioContext.decodeAudioData(arrayBuffer);
     }).then((audioBuffer) => {
 	// @TODO: Downmix.
@@ -446,7 +459,11 @@ export async function startLoadingSample(url: string, chipWaveIndex: number, pre
     }).catch((error) => {
 	//console.error(error);
 	sampleLoadingState.statusTable[chipWaveIndex] = SampleLoadingStatus.error;
+	if (error != null && error.name == "MissingLocalSampleError") { // pelo nome: "instanceof" falha com Error em JS antigo
+	    alert(error.message);
+	} else {
 	alert("Failed to load " + url + ":\n" + error);
+	}
 	if (!closedSampleLoaderAudioContext) {
 	    closedSampleLoaderAudioContext = true;
 	    sampleLoaderAudioContext.close();
@@ -1617,6 +1634,7 @@ export class Config {
     public static readonly drumCount: number = 12;
     public static readonly pitchOctaves: number = 8;
     public static readonly modCount: number = 6;
+    public static readonly maxVowelModValue: number = 8; // ViberBox: modulador "Vowel" vai de 0 (pela nota) a 8 vogais
     public static readonly maxPitch: number = Config.pitchOctaves * Config.pitchesPerOctave;
     // Notas sobrepostas: acima deste número de vozes num instrumento, as caudas das notas soltas
     // são cortadas rápido. Era 18 (o dobro do acorde máximo); subiu para caber MIDIs densos.
@@ -2249,6 +2267,13 @@ export class Config {
             maxRawVol: Config.phaserMaxStages, newNoteVol: 0, forSong: false, convertRealFactor: 0, associatedEffect: EffectType.phaser, maxIndex: 0,
             promptName: "Phaser Stages", 
             promptDesc: [ "This setting controls the number of phaser stages in your insturment, just like the phaser stages slider.", "At $LO, your instrument will have no phaser stages. At $HI, it will be at maximum.", "[OVERWRITING] [$LO - $HI]"] },                       
+        // ViberBox (vogais): fica no FIM da lista para não mudar o número das outras configurações
+        // (as músicas guardam o número). Lido no começo de cada nota de vozes com vogais (opção "v").
+        { name: "vowel",
+            pianoName: "Vowel",
+            maxRawVol: Config.maxVowelModValue, newNoteVol: 1, forSong: false, convertRealFactor: 0, associatedEffect: EffectType.length, maxIndex: 0,
+            promptName: "Vowel",
+            promptDesc: [ "Picks which vowel a vocal sample sings on each note (for samples with vowels, like Cookie). At 0, the vowel follows the pitch like before (C = 1st vowel, C# = 2nd...). At 1 it sings the 1st vowel (A for Cookie), 2 the 2nd (E), 3 the 3rd (I), 4 the 4th (O). Numbers above the sample's vowel count sing its last vowel.", "The vowel is chosen when each note starts, so draw the modulator note at the same time as (or before) the sung note.", "[$LO - $HI]" ] },
         ]);
 }
 
