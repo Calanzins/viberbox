@@ -7,7 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 	<meta name="theme-color" content="#ad7760"/>
 	<meta property="og:image" content="/icon_maskable_192.png" />
-	<meta name="description" content="JukeBox is a mod of Slarmoo's Box that aims to add a crap ton of presets." />
+	<meta name="description" content="ViberBox is a mod of JukeBox made by Calanzins: overlapping notes, vocal voices, SoundFonts, samples from your device and more." />
 	<link href="https://fonts.googleapis.com/css?family=B612" rel="stylesheet" media="none" onload="if (this.media != 'all') this.media='all';" /> <!-- this is a trick to load CSS asynchronously. -->
     <script>
 		function linkTo(update) {
@@ -21,7 +21,7 @@
 			});
 		}
 	</script>
-	<title>JukeBox Patch Notes</title>
+	<title>ViberBox Patch Notes</title>
 </head>
 
 <style>
@@ -60,13 +60,12 @@ h5 {
 
 <body>
 <nav class="navbar">
-  <a title="Click to go back to homepage" href="https://jukeebox.github.io">
+  <a title="Click to go back to the ViberBox editor" href="../index.html" style="text-decoration: none;">
     <div class="logo-wrapper">
-      <img src="https://jukeebox.github.io/image_assets/JukeBoxLogo.png" alt="JukeBox" class="logo" height="64px">
-      <img src="https://jukeebox.github.io/image_assets/JukeBoxLogo.png" alt="" class="logo-glow" height="64px" aria-hidden="true">
+      <img src="../favicon-96x96.png" alt="ViberBox" class="logo" height="64px">
     </div>
   </a>
-  <div class="navbartitle col"><h1>JukeBox - Patch Notes</h1></div>
+  <div class="navbartitle col"><h1>ViberBox - Patch Notes</h1></div>
   	<div class="col">
 		<a class="navbarlinks" href="credits.html"><button>Credits</button></a>
     	<a class="navbarlinks" href="resources.html"><button>Resources</button></a>
@@ -76,6 +75,39 @@ h5 {
 	</div>
 </nav>
 </body>
+<article id="viberbox-soundfont">
+	<h2>ViberBox | SoundFonts <a class="link" onclick="linkTo('viberbox-soundfont')" title="Copy link">&#9099;</a></h2>
+	<h3>New Features:</h3>
+	<ul>
+		<li>Import instruments from SoundFont files (.sf2): drag the file onto the editor, or use Edit &rarr; Add Custom Samples &rarr; Import from SoundFont</li>
+		<li>Each SoundFont instrument becomes one ViberBox instrument, and can also be saved to the Instrument Library</li>
+		<li>The SoundFont's volume envelope (attack, decay, sustain and release) comes along</li>
+		<li>Instruments with several recordings (one per key or key range, like chromatic voices or pianos) keep all of them in one instrument, and each key plays its own recording, with its own loop</li>
+		<li>Drum kits from SoundFonts play each drum on its own key, without changing pitch</li>
+	</ul>
+	<h3>Tweaks:</h3>
+	<ul>
+		<li>The whole manual now talks about ViberBox</li>
+	</ul>
+	<p class="date"> 12/11/2026</p>
+</article>
+<article id="viberbox-1">
+	<h2>ViberBox | First release <a class="link" onclick="linkTo('viberbox-1')" title="Copy link">&#9099;</a></h2>
+	<h3>New Features:</h3>
+	<ul>
+		<li><b>Overlapping notes</b>: one instrument can play notes on top of each other (the Sobrepor button, or Alt + click).</li>
+		<li><b>Vocal voices</b>: sung voices such as Cookie, and the <b>Vowel</b> modulator to pick which vowel is sung.</li>
+		<li><b>SoundFont import (.sf2)</b>: each SoundFont instrument becomes one ViberBox instrument, with its envelope, its loops and, when it has several recordings, the right recording for each key.</li>
+		<li><b>Samples from your device</b>: play your own .wav, .mp3 or .ogg files as instruments; they are stored in this browser.</li>
+		<li><b>Instrument Library</b>: save an instrument with a name and load it in any song.</li>
+		<li><b>My Songs and Recent Songs</b>: keep songs in the browser, and recover the latest ones after closing the page.</li>
+		<li><b>Export stems</b> (one .wav per channel) and <b>song + samples (.zip)</b> export and import.</li>
+		<li><b>Clearer modulators</b>: explanations under each setting, the range of each row, and a button to add another mod channel.</li>
+		<li><b>Install as an app</b>: ViberBox can be installed and works offline.</li>
+	</ul>
+</article>
+<h2>JukeBox history</h2>
+<h3>ViberBox is based on JukeBox. These are JukeBox's own patch notes, kept as they were.</h3>
 <article id="1.0.0b">
 	<h2>Version 1.0.0b | sample fix <a class="link" onclick="linkTo('1.0.0b')" title="Copy link">⎋</a></h2>
 	<ul> 

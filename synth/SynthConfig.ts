@@ -223,6 +223,55 @@ export interface ChipWave extends BeepBoxOption {
     // Nenhum outro sample tem esses campos, então eles não mudam nada nos instrumentos antigos.
     vowelCount?: number;
     vowelSamples?: Float32Array[];
+    // ViberBox (mapa de teclas): opção "k" do link. O áudio é dividido em pedaços iguais (como as
+    // vogais) e cada pedaço tem a sua faixa de teclas e a nota em que foi gravado. Usado para vozes
+    // cromáticas de FNF e instrumentos de SoundFont com um sample por região do teclado.
+    keyMap?: KeyMapSegment[];
+}
+
+export interface KeyMapSegment {
+    low: number;   // tecla MIDI mais baixa (60 = C4)
+    high: number;  // tecla MIDI mais alta
+    root: number;  // nota MIDI em que o pedaço soa na altura original
+    loopStart?: number; // loop do pedaço, em frames contados do começo do pedaço (sem = toca uma vez)
+    loopEnd?: number;
+}
+
+// "k0-48-48_49-49-49" <-> [{low: 0, high: 48, root: 48}, {low: 49, high: 49, root: 49}]
+// Com loop, o pedaço ganha mais dois números: "49-49-49-1200-5800" (começo e fim do loop).
+export function parseKeyMap(text: string): KeyMapSegment[] {
+    const segments: KeyMapSegment[] = [];
+    for (const part of text.split("_")) {
+        const fields: number[] = part.split("-").map((value) => parseFloat(value));
+        if ((fields.length != 3 && fields.length != 5) || fields.some((value) => !isFinite(value))) continue;
+        const segment: KeyMapSegment = { low: Math.max(0, Math.min(127, Math.round(fields[0]))), high: Math.max(0, Math.min(127, Math.round(fields[1]))), root: fields[2] };
+        if (fields.length == 5 && fields[4] > fields[3] + 1 && fields[3] >= 0) {
+            segment.loopStart = Math.round(fields[3]);
+            segment.loopEnd = Math.round(fields[4]);
+        }
+        segments.push(segment);
+        if (segments.length >= 128) break;
+    }
+    return segments;
+}
+
+export function keyMapToText(segments: KeyMapSegment[]): string {
+    return segments.map((segment) => segment.low + "-" + segment.high + "-" + (Math.round(segment.root * 100) / 100)
+        + (segment.loopStart != undefined && segment.loopEnd != undefined ? "-" + segment.loopStart + "-" + segment.loopEnd : "")).join("_");
+}
+
+// Qual pedaço toca numa tecla: entre os que cobrem a tecla, o de nota original mais próxima;
+// se nenhum cobre, o de faixa mais próxima (a gravação da ponta, esticada, como no SoundFont).
+export function keyMapSegmentFor(segments: KeyMapSegment[], key: number): number {
+    let best: number = 0;
+    let bestScore: number = Infinity;
+    for (let i: number = 0; i < segments.length; i++) {
+        const segment: KeyMapSegment = segments[i];
+        const outside: number = key < segment.low ? segment.low - key : (key > segment.high ? key - segment.high : 0);
+        const score: number = outside * 1000 + Math.abs(key - segment.root);
+        if (score < bestScore) { best = i; bestScore = score; }
+    }
+    return best;
 }
 
 export interface OperatorWave extends BeepBoxOption {

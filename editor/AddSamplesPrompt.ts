@@ -52,6 +52,7 @@ interface SampleEntry {
     chipWaveLoopMode: number | null;
     chipWavePlayBackwards: boolean;
     vowelCount?: number; // ViberBox (vogais): opção "v" do link, guardada para não sumir ao salvar.
+    keyMap?: string; // ViberBox (mapa de teclas): opção "k" do link, guardada como texto.
 }
 
 // ViberBox: uma voz da FunkandoCoisas Vocals como entrada da lista de samples. Os valores vêm de
@@ -99,6 +100,9 @@ export class AddSamplesPrompt {
     // ViberBox: carregar um arquivo de áudio do próprio aparelho (estilo Audio File Processor do LMMS).
     private readonly _localFileInput: HTMLInputElement = input({ type: "file", accept: localAudioFileAccept, multiple: true, style: "display: none;" });
     private readonly _addLocalFileButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size); margin-top: 0.5em; width: 100%;", title: "Use a .wav/.mp3/.ogg from your device as an instrument. It is saved in this browser; the song link only remembers its name." }, "📂 Load audio file from this device...");
+    // ViberBox: importar samples de um SoundFont (.sf2). A janela de importação é aberta pelo editor.
+    private readonly _soundFontInput: HTMLInputElement = input({ type: "file", accept: ".sf2", style: "display: none;" });
+    private readonly _soundFontButton: HTMLButtonElement = button({ style: "height: auto; min-height: var(--button-size); margin-top: 0.5em; width: 100%;", title: "Pick instruments from a SoundFont (.sf2). Each sample becomes its own instrument." }, "🎹 Import from SoundFont (.sf2)...");
     private readonly _localFileNote: HTMLDivElement = div({ style: `margin-top: 0.3em; font-size: 0.85em; color: ${ColorConfig.secondaryText};` },
         "Tip: you can also drag audio files onto the editor. Files from your device only play on devices that have the same file loaded.");
     private readonly _addSamplesAreaBottom: HTMLDivElement = div({ style: "margin-top: 0.5em;" },
@@ -107,6 +111,8 @@ export class AddSamplesPrompt {
         ...this._addVocalVoiceButtons,
         this._addLocalFileButton,
         this._localFileInput,
+        this._soundFontButton,
+        this._soundFontInput,
         this._localFileNote,
     );
     private readonly _instructionsLink: HTMLAnchorElement = a({ href: "#" }, "Here's more information and some instructions on how to use custom samples in JukeBox.");
@@ -204,8 +210,9 @@ export class AddSamplesPrompt {
         this._cancelButton
     );
 
-    constructor(_doc: SongDocument) {
+    constructor(_doc: SongDocument, private _openSoundFont: ((file: File) => void) | null = null) {
         this._doc = _doc;
+        if (this._openSoundFont == null) this._soundFontButton.style.display = "none";
         if (EditorConfig.customSamples != null) {
             // In this case, `EditorConfig.customSamples` should have the URLs
             // with the new syntax, as we only use that when saving, and we
@@ -218,6 +225,11 @@ export class AddSamplesPrompt {
         this._addVocalVoiceButtons.forEach((voiceButton, index) => voiceButton.addEventListener("click", () => this._addVocalVoice(vocalVoices[index])));
         this._addLocalFileButton.addEventListener("click", this._whenAddLocalFileClicked);
         this._localFileInput.addEventListener("change", this._whenLocalFilesChosen);
+        this._soundFontButton.addEventListener("click", () => { this._soundFontInput.value = ""; this._soundFontInput.click(); });
+        this._soundFontInput.addEventListener("change", () => {
+            const file: File | undefined = this._soundFontInput.files != null ? this._soundFontInput.files[0] : undefined;
+            if (file != undefined && this._openSoundFont != null) this._openSoundFont(file);
+        });
         this._bulkAddConfirmButton.addEventListener("click", this._whenBulkAddConfirmClicked);
         this._okayButton.addEventListener("click", this._saveChanges);
         this._cancelButton.addEventListener("click", this._close);
@@ -618,6 +630,7 @@ export class AddSamplesPrompt {
                 let chipWaveLoopMode: number | null = null;
                 let chipWavePlayBackwards: boolean = false;
                 let vowelCount: number = 0;
+                let keyMap: string | undefined = undefined;
                 let optionsStartIndex: number = url.indexOf("!");
                 let optionsEndIndex: number = -1;
                 let parsedSampleOptions: boolean = false;
@@ -653,6 +666,8 @@ export class AddSamplesPrompt {
                             } else if (optionCode === "v") {
                                 const vowelOption: number = parseIntWithDefault(optionData, 0) || 0;
                                 vowelCount = vowelOption > 1 ? clamp(2, 8 + 1, vowelOption) : 0;
+                            } else if (optionCode === "k") {
+                                keyMap = optionData;
                             }
                         }
                         urlSliced = url.slice(optionsEndIndex + 1, url.length);
@@ -696,6 +711,7 @@ export class AddSamplesPrompt {
                     chipWaveLoopMode: chipWaveLoopMode,
                     chipWavePlayBackwards: chipWavePlayBackwards,
                     vowelCount: vowelCount,
+                    keyMap: keyMap,
                 });
             }
         }
@@ -727,7 +743,8 @@ export class AddSamplesPrompt {
         if (chipWaveStartOffset != null) options.push("c" + chipWaveStartOffset);
         if (chipWaveLoopMode != null) options.push("d" + chipWaveLoopMode);
         if (chipWavePlayBackwards) options.push("e");
-        if (entry.vowelCount != undefined && entry.vowelCount > 1) options.push("v" + entry.vowelCount);
+        if (entry.keyMap != undefined && entry.keyMap != "") options.push("k" + entry.keyMap);
+        else if (entry.vowelCount != undefined && entry.vowelCount > 1) options.push("v" + entry.vowelCount);
         if (isBundledSamplePack || options.length <= 0) {
             return url;
         } else {

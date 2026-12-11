@@ -1,6 +1,6 @@
 // Copyright (c) 2012-2022 John Nesky and contributing authors, distributed under the MIT license, see accompanying the LICENSE.md file.
 
-import { ChipWave, startLoadingSample, sampleLoadingState, SampleLoadingState, sampleLoadEvents, SampleLoadedEvent, SampleLoadingStatus, loadBuiltInSamples, Dictionary, DictionaryArray, toNameMap, FilterType, SustainType, EnvelopeType, InstrumentType, EffectType, EnvelopeComputeIndex, Transition, Unison, Chord, Vibrato, Envelope, AutomationTarget, Config, getDrumWave, drawNoiseSpectrum, getArpeggioPitchIndex, performIntegralOld, getPulseWidthRatio, effectsIncludeTransition, effectsIncludeChord, effectsIncludePitchShift, effectsIncludeDetune, effectsIncludeVibrato, effectsIncludeNoteFilter, effectsIncludeDistortion, effectsIncludeBitcrusher, effectsIncludePanning, effectsIncludeChorus, effectsIncludeEcho, effectsIncludeReverb, effectsIncludeNoteRange, effectsIncludeRingModulation, effectsIncludeGranular, OperatorWave, LFOEnvelopeTypes, RandomEnvelopeTypes, GranularEnvelopeType, calculateRingModHertz, effectsIncludePhaser, effectsIncludeInvertWave } from "./SynthConfig";
+import { ChipWave, KeyMapSegment, parseKeyMap, keyMapToText, keyMapSegmentFor, startLoadingSample, sampleLoadingState, SampleLoadingState, sampleLoadEvents, SampleLoadedEvent, SampleLoadingStatus, loadBuiltInSamples, Dictionary, DictionaryArray, toNameMap, FilterType, SustainType, EnvelopeType, InstrumentType, EffectType, EnvelopeComputeIndex, Transition, Unison, Chord, Vibrato, Envelope, AutomationTarget, Config, getDrumWave, drawNoiseSpectrum, getArpeggioPitchIndex, performIntegralOld, getPulseWidthRatio, effectsIncludeTransition, effectsIncludeChord, effectsIncludePitchShift, effectsIncludeDetune, effectsIncludeVibrato, effectsIncludeNoteFilter, effectsIncludeDistortion, effectsIncludeBitcrusher, effectsIncludePanning, effectsIncludeChorus, effectsIncludeEcho, effectsIncludeReverb, effectsIncludeNoteRange, effectsIncludeRingModulation, effectsIncludeGranular, OperatorWave, LFOEnvelopeTypes, RandomEnvelopeTypes, GranularEnvelopeType, calculateRingModHertz, effectsIncludePhaser, effectsIncludeInvertWave } from "./SynthConfig";
 import { Preset, EditorConfig } from "../editor/EditorConfig";
 import { scaleElementsByFactor, inverseRealFourierTransform } from "./FFT";
 import { Deque } from "./Deque";
@@ -6726,6 +6726,7 @@ export class Song {
         let presetChipWaveLoopMode: number | null = null;
         let presetChipWavePlayBackwards: boolean = false;
         let customVowelCount: number = 0; // ViberBox (vogais): opção "v", 0 = sample comum.
+        let customKeyMap: KeyMapSegment[] | null = null; // ViberBox (mapa de teclas): opção "k".
 
         let parsedSampleOptions: boolean = false;
         let optionsStartIndex: number = url.indexOf("!");
@@ -6773,6 +6774,10 @@ export class Song {
                         // ViberBox (vogais): "v4" divide o sample em 4 vogais que se revezam por semitom.
                         const vowelOption: number = parseIntWithDefault(optionData, 0) || 0;
                         customVowelCount = vowelOption > 1 ? clamp(2, 8 + 1, vowelOption) : 0;
+                    } else if (optionCode === "k") {
+                        // ViberBox (mapa de teclas): um pedaço do áudio por faixa de teclas.
+                        const segments: KeyMapSegment[] = parseKeyMap(optionData);
+                        customKeyMap = segments.length > 1 ? segments : null;
                     }
                 }
                 urlSliced = url.slice(optionsEndIndex + 1, url.length);
@@ -6864,7 +6869,8 @@ export class Song {
                 if (presetChipWaveLoopMode != null) namedOptions.push("d" + presetChipWaveLoopMode);
                 if (presetChipWavePlayBackwards) namedOptions.push("e");
             }
-            if (customVowelCount > 1) namedOptions.push("v" + customVowelCount);
+            if (customKeyMap != null) namedOptions.push("k" + keyMapToText(customKeyMap));
+            else if (customVowelCount > 1) namedOptions.push("v" + customVowelCount);
             if (namedOptions.length > 0) {
                 urlWithNamedOptions = "!" + namedOptions.join(",") + "!" + urlSliced;
             }
@@ -6919,6 +6925,13 @@ export class Song {
                 samples: defaultSamples,
                 index: chipWaveIndex,
             };
+            if (customKeyMap != null) {
+                // ViberBox (mapa de teclas): os pedaços são divididos como as vogais (um por faixa).
+                customVowelCount = customKeyMap.length;
+                Config.chipWaves[chipWaveIndex].keyMap = customKeyMap;
+                Config.rawChipWaves[chipWaveIndex].keyMap = customKeyMap;
+                Config.rawRawChipWaves[chipWaveIndex].keyMap = customKeyMap;
+            }
             if (customVowelCount > 1) {
                 // ViberBox (vogais): o carregador lê isto para dividir o áudio em vogais.
                 Config.chipWaves[chipWaveIndex].vowelCount = customVowelCount;
@@ -8552,6 +8565,11 @@ class Tone {
     // Fica null para todo instrumento que não usa vogais, e aí o som usa a onda normal do instrumento.
     public vowelIndex: number = -1;
     public vowelWave: Float32Array | null = null;
+    public keyMapPitchOffset: number = 0; // ViberBox (mapa de teclas): correção de altura do pedaço
+    // ViberBox (mapa de teclas): loop do pedaço desta nota (-1 = usa o do instrumento).
+    public keyMapLoopStart: number = -1;
+    public keyMapLoopEnd: number = -1;
+    public keyMapLoopMode: number = -1;
     public readonly pitches: number[] = Array(Config.maxChordSize + 2).fill(0);
     public pitchCount: number = 0;
     public chordSize: number = 0;
@@ -12432,17 +12450,42 @@ export class Synth {
                 const vowelCount: number = vowelChipWave.vowelSamples.length;
                 const vowelSetting: number = Config.modulators.dictionary["vowel"].index;
                 const chosenVowel: number = this.isModActive(vowelSetting, channelIndex, tone.instrumentIndex) ? Math.round(this.getModValue(vowelSetting, channelIndex, tone.instrumentIndex, false)) : 0;
+                const absolutePitch: number = Config.keys[song.key].basePitch + Config.pitchesPerOctave * song.octave + tone.pitches[0];
+                const keyMap: KeyMapSegment[] | undefined = vowelChipWave.keyMap;
                 if (chosenVowel >= 1) {
                     tone.vowelIndex = Math.min(chosenVowel, vowelCount) - 1;
+                } else if (keyMap != undefined) {
+                    // ViberBox (mapa de teclas): o pedaço gravado para esta tecla.
+                    tone.vowelIndex = Math.min(keyMapSegmentFor(keyMap, absolutePitch), vowelCount - 1);
                 } else {
-                const absolutePitch: number = Config.keys[song.key].basePitch + Config.pitchesPerOctave * song.octave + tone.pitches[0];
                 tone.vowelIndex = ((absolutePitch % vowelCount) + vowelCount) % vowelCount;
+                }
+                // Cada pedaço do mapa foi gravado numa nota: corrige a altura para ele soar certo.
+                const segment: KeyMapSegment | undefined = keyMap != undefined ? keyMap[tone.vowelIndex] : undefined;
+                tone.keyMapPitchOffset = segment != undefined ? (vowelChipWave.rootKey || 60) - segment.root : 0;
+                // Loop do pedaço: cada gravação tem o seu. Pedaço sem loop toca uma vez, mesmo com o
+                // instrumento em Loop (senão repetiria o silêncio que completa o pedaço).
+                tone.keyMapLoopStart = -1;
+                tone.keyMapLoopEnd = -1;
+                tone.keyMapLoopMode = -1;
+                if (segment != undefined) {
+                    if (segment.loopStart != undefined && segment.loopEnd != undefined) {
+                        tone.keyMapLoopStart = segment.loopStart;
+                        tone.keyMapLoopEnd = segment.loopEnd;
+                    } else if (instrument.chipWaveLoopMode == 0 || instrument.chipWaveLoopMode == 1) {
+                        tone.keyMapLoopMode = 2;
+                    }
                 }
             } else {
                 tone.vowelIndex = -1;
+                tone.keyMapPitchOffset = 0;
+                tone.keyMapLoopStart = -1;
+                tone.keyMapLoopEnd = -1;
+                tone.keyMapLoopMode = -1;
             }
         }
         tone.freshlyAllocated = false;
+        if (tone.vowelIndex >= 0 && instrument.type == InstrumentType.chip) basePitch += tone.keyMapPitchOffset;
 
         // ViberBox (vogais): escolhe a onda da vogal (versão com ou sem aliasing, igual à onda normal).
         tone.vowelWave = null;
@@ -13518,8 +13561,10 @@ export class Synth {
             const volumeScale = instrumentState.volumeScale;
             const waveLength = (aliases && instrumentState.type == 8) ? wave.length : wave.length - 1;
 
-            let chipWaveLoopEnd = Math.max(0, Math.min(waveLength, instrumentState.chipWaveLoopEnd));
-            let chipWaveLoopStart = Math.max(0, Math.min(chipWaveLoopEnd - 1, instrumentState.chipWaveLoopStart));
+            // ViberBox (mapa de teclas): o pedaço da nota pode ter o seu próprio loop.
+            const ownLoop = tone.keyMapLoopEnd >= 0;
+            let chipWaveLoopEnd = Math.max(0, Math.min(waveLength, ownLoop ? tone.keyMapLoopEnd : instrumentState.chipWaveLoopEnd));
+            let chipWaveLoopStart = Math.max(0, Math.min(chipWaveLoopEnd - 1, ownLoop ? tone.keyMapLoopStart : instrumentState.chipWaveLoopStart));
             `
             // @TODO: This is where to set things up for the release loop mode.
             // const ticksSinceReleased = tone.ticksSinceReleased;
@@ -13534,7 +13579,7 @@ export class Synth {
                 chipWaveLoopEnd = waveLength;
                 chipWaveLoopLength = waveLength;
             }
-            const chipWaveLoopMode = instrumentState.chipWaveLoopMode;
+            const chipWaveLoopMode = tone.keyMapLoopMode >= 0 ? tone.keyMapLoopMode : instrumentState.chipWaveLoopMode;
             const chipWavePlayBackwards = instrumentState.chipWavePlayBackwards;
             const unisonSign = tone.specialIntervalExpressionMult * instrumentState.unisonSign;
             if(instrumentState.unisonSpread == 0 && !instrumentState.chord.customInterval) {

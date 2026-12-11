@@ -43,6 +43,7 @@ import { SustainPrompt } from "./SustainPrompt";
 import { SongRecoveryPrompt } from "./SongRecoveryPrompt";
 import { MySongsPrompt } from "./MySongsPrompt";
 import { InstrumentLibraryPrompt } from "./InstrumentLibraryPrompt";
+import { SoundFontPrompt } from "./SoundFontPrompt";
 import { InstallAppPrompt, isRunningAsInstalledApp, onInstallAvailabilityChanged, tryNativeInstall } from "./InstallAppPrompt";
 import { fillModSettingMenu, findModSettingOption, modSettingNameOf, shortModSettingHelp } from "./ModulatorHelp";
 import { RecordingSetupPrompt } from "./RecordingSetupPrompt";
@@ -1739,6 +1740,12 @@ export class SongEditor {
         });
         this.mainLayer.addEventListener("drop", (event: DragEvent) => {
             const files: File[] = event.dataTransfer != null ? Array.from(event.dataTransfer.files) : [];
+            const soundFont: File | undefined = files.find((file) => /\.sf2$/i.test(file.name));
+            if (soundFont != undefined) {
+                event.preventDefault();
+                this.openSoundFontFile(soundFont);
+                return;
+            }
             const audioFiles: File[] = files.filter(isAudioFile);
             if (audioFiles.length == 0) return;
             event.preventDefault();
@@ -2374,7 +2381,11 @@ export class SongEditor {
                     this.prompt = new SustainPrompt(this.doc);
                     break;
                 case "addExternal":
-                    this.prompt = new AddSamplesPrompt(this.doc);
+                    this.prompt = new AddSamplesPrompt(this.doc, (file: File) => this.openSoundFontFile(file));
+                    break;
+                case "soundFont":
+                    if (this._soundFontFile == null) return;
+                    this.prompt = new SoundFontPrompt(this.doc, this, this._soundFontFile);
                     break;
                 case "generateEuclideanRhythm":
                     this.prompt = new EuclideanRhythmPrompt(this.doc);
@@ -5548,6 +5559,19 @@ export class SongEditor {
     // ViberBox: acrescenta samples no FIM da lista da música (no fim, para os que já existem não
     // mudarem de posição), anota o que aplicar no instrumento atual e recarrega a página, igual ao
     // botão Okay da janela Add Samples. Ao abrir de novo, o _applyPendingInstrument aplica.
+    // ViberBox: abre a janela de importação de um SoundFont. Se outra janela está aberta (Add Custom
+    // Samples), ela é trocada por esta no mesmo lugar do histórico; fechar volta para o editor.
+    private _soundFontFile: File | null = null;
+    public openSoundFontFile(file: File): void {
+        this._soundFontFile = file;
+        if (this.doc.prompt == null) {
+            this._openPrompt("soundFont");
+        } else {
+            this.doc.prompt = "soundFont";
+            this._setPrompt("soundFont");
+        }
+    }
+
     public addSamplesAndApplyAfterReload(sampleLinks: string[], what: { presetId?: number, instrumentJson?: any, sampleNames: string[] }): void {
         const links: string[] = EditorConfig.customSamples != null ? EditorConfig.customSamples.slice() : [];
         for (const link of sampleLinks) {

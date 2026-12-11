@@ -106,6 +106,19 @@ export function saveLibraryInstrument(name: string, kind: LibraryInstrumentKind,
 	return setLibraryInstruments(list) ? item : null;
 }
 
+// Salva um instrumento cujos samples ainda não estão na música (usado ao importar um SoundFont).
+// Se já existir um com o mesmo nome, ele é substituído.
+export function saveLibraryInstrumentWithSamples(name: string, kind: LibraryInstrumentKind, instrumentJson: any, sampleLinks: string[], sampleNames: string[]): boolean {
+	const existing: LibraryInstrument | null = findLibraryInstrumentByName(name);
+	const item: LibraryInstrument = {
+		id: existing != null ? existing.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+		name, time: Date.now(), kind, json: instrumentJson, sampleLinks, sampleNames,
+	};
+	const list: LibraryInstrument[] = getLibraryInstruments().filter((other) => existing == null || other.id != existing.id);
+	list.unshift(item);
+	return setLibraryInstruments(list);
+}
+
 export function renameLibraryInstrument(item: LibraryInstrument, newName: string): LibraryInstrument {
 	const list: LibraryInstrument[] = getLibraryInstruments();
 	for (const other of list) {
