@@ -170,11 +170,17 @@ h2 {
 </b>
 <br><br>
 
-<h3>Compressor and Normalize</h3>
+<h3>Compressor, Sidechain and Normalize</h3>
 <b>
     The <b>compressor</b> effect (in the instrument's <b>Effects</b> menu) evens out the volume: when the sound gets louder than the
     <b>Threshold</b>, it is turned down by the <b>Ratio</b>, so quiet and loud parts end up closer. Great for vocals, bass and heavy drums.
-    For a heavier low end, add a <b>peak</b> point around 60 to 100 Hz to the instrument's EQ filter and raise it, then compress.
+    For a heavier low end, add a point around 60 to 120 Hz to the instrument's EQ filter, <b>double-click</b> it to turn it into a
+    <b>low shelf</b> (it raises everything below it by the same amount) and raise it, then compress. The &#128269; button next to
+    the EQ opens a bigger editor.
+    Under the compressor there is also <b>Sidechain</b>: pick a channel (usually the kick) and this instrument gets quieter on each of
+    its notes, then comes back up, giving the "pumping" sound of EDM, hardstyle and hardcore. <b>Duck</b> is how much it goes down
+    and <b>Length</b> how long it takes to come back, in beats. For only the sidechain, set the Ratio to 1:1.
+    Threshold, Ratio and Duck can also be changed over time with modulators.
     <b>Normalize</b>, in the options of each custom sample (<b>Edit &rarr; Add Custom Samples</b>), raises or lowers the whole sample
     so its loudest point sits just below the maximum, so all your samples start at a similar volume.
 </b>
