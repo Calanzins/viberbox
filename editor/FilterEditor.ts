@@ -7,7 +7,7 @@ import { SongDocument } from "./SongDocument";
 import { HTML, SVG } from "imperative-html/dist/esm/elements-strict";
 import { ColorConfig } from "./ColorConfig";
 import { ChangeSequence, UndoableChange } from "./Change";
-import { ChangeSongFilterAddPoint, ChangeSongFilterMovePoint, ChangeSongFilterSettings, ChangeFilterAddPoint, ChangeFilterMovePoint, ChangeFilterSettings, FilterMoveData } from "./changes";
+import { ChangeFilterPointType, ChangeSongFilterAddPoint, ChangeSongFilterMovePoint, ChangeSongFilterSettings, ChangeFilterAddPoint, ChangeFilterMovePoint, ChangeFilterSettings, FilterMoveData } from "./changes";
 import { prettyNumber } from "./EditorConfig";
 
 export class FilterEditor {
@@ -190,6 +190,77 @@ export class FilterEditor {
         }
     }
 
+    // ViberBox: duplo clique (ou dois toques) num ponto troca entre "peak" e "low shelf".
+    // Como um clique num ponto o apaga, o apagar de peak/low shelf espera um pouco: se vier o 2º clique, troca o tipo.
+    private _pendingDeleteTimer: number = -1;
+    private _pendingDeleteIndex: number = -1;
+    private _pendingDeletePoint: FilterControlPoint | null = null;
+    private _lastTapIndex: number = -1;
+    private _lastTapTime: number = 0;
+    private static readonly _doubleClickMs: number = 300;
+
+    private _isShelfOrPeak(point: FilterControlPoint): boolean {
+        return point.type == FilterType.peak || point.type == FilterType.lowShelf;
+    }
+
+    private _pointIndexAtMouse(): number {
+        let nearestIndex: number = -1;
+        let nearestDistance: number = 13 * (1 + +this._larger);
+        for (let i: number = 0; i < this._useFilterSettings.controlPointCount; i++) {
+            const point: FilterControlPoint = this._useFilterSettings.controlPoints[i];
+            const distance: number = Math.sqrt(Math.pow(this._freqToX(point.freq) - this._mouseX, 2) + Math.pow(this._gainToY(point.gain) - this._mouseY, 2));
+            if (distance <= nearestDistance) {
+                nearestDistance = distance;
+                nearestIndex = i;
+            }
+        }
+        return nearestIndex;
+    }
+
+    private _togglePointType(index: number): void {
+        const point: FilterControlPoint = this._useFilterSettings.controlPoints[index];
+        if (point == undefined || !this._isShelfOrPeak(point)) return;
+        const newType: FilterType = point.type == FilterType.peak ? FilterType.lowShelf : FilterType.peak;
+        if (this._larger) {
+            // No editor grande (zoom), a troca entra no histórico próprio dele, como os outros movimentos.
+            point.type = newType;
+            this._doc.notifier.changed();
+            this.selfUndoSettings.length = this.selfUndoHistoryPos + 1;
+            this.selfUndoSettings.push(JSON.stringify(this._filterSettings.toJsonObject()));
+            this.selfUndoHistoryPos++;
+        } else {
+            this._doc.record(new ChangeFilterPointType(this._doc, point, point.type, newType));
+        }
+        this._updatePath();
+    }
+
+    private _deletePoint(point: FilterControlPoint, index: number): void {
+        if (index >= this._useFilterSettings.controlPointCount || this._useFilterSettings.controlPoints[index] !== point) return;
+        if (this._forSong) {
+            const change: ChangeSongFilterAddPoint = new ChangeSongFilterAddPoint(this._doc, this._useFilterSettings, point, index, true);
+            if (!this._larger) this._doc.record(change);
+        } else {
+            const change: ChangeFilterAddPoint = new ChangeFilterAddPoint(this._doc, this._useFilterSettings, point, index, this._useNoteFilter, true);
+            if (!this._larger) this._doc.record(change);
+        }
+        if (this._larger) {
+            this.selfUndoSettings.length = this.selfUndoHistoryPos + 1;
+            this.selfUndoSettings.push(JSON.stringify(this._filterSettings.toJsonObject()));
+            this.selfUndoHistoryPos++;
+        }
+        this._updatePath();
+    }
+
+    private _runPendingDelete(): void {
+        if (this._pendingDeleteTimer != -1) clearTimeout(this._pendingDeleteTimer);
+        this._pendingDeleteTimer = -1;
+        const point: FilterControlPoint | null = this._pendingDeletePoint;
+        const index: number = this._pendingDeleteIndex;
+        this._pendingDeletePoint = null;
+        this._pendingDeleteIndex = -1;
+        if (point != null) this._deletePoint(point, index);
+    }
+
     private _whenMousePressed = (event: MouseEvent): void => {
         event.preventDefault();
         this._touchMode = false;
@@ -237,6 +308,19 @@ export class FilterEditor {
     }
 
     private _whenCursorPressed(): void {
+        if (this._pendingDeletePoint != null) {
+            if (this._pointIndexAtMouse() == this._pendingDeleteIndex && !this._writingMods) {
+                // 2º clique no mesmo ponto: em vez de apagar, troca o tipo.
+                clearTimeout(this._pendingDeleteTimer);
+                const index: number = this._pendingDeleteIndex;
+                this._pendingDeleteTimer = -1;
+                this._pendingDeletePoint = null;
+                this._pendingDeleteIndex = -1;
+                this._togglePointType(index);
+                return;
+            }
+            this._runPendingDelete();
+        }
         this._mouseDown = true;
         const sequence: ChangeSequence = new ChangeSequence();
         this._dragChange = sequence;
@@ -418,7 +502,29 @@ export class FilterEditor {
 
         if (this.container.offsetParent == null) return;
         if (this._mouseDown && (this._doc.lastChangeWas(this._dragChange) || this._writingMods) && this._dragChange != null) {
-            if (!this._addingPoint && !this._mouseDragging && !this._touchMode) {
+            if (!this._addingPoint && !this._mouseDragging && this._touchMode && !this._writingMods && this._selectedIndex != -1 && this._selectedIndex < this._useFilterSettings.controlPointCount) {
+                // Celular: dois toques rápidos no mesmo ponto trocam o tipo (um toque não apaga ponto no celular).
+                const now: number = performance.now();
+                if (this._lastTapIndex == this._selectedIndex && now - this._lastTapTime < FilterEditor._doubleClickMs + 100) {
+                    this._lastTapIndex = -1;
+                    this._togglePointType(this._selectedIndex);
+                } else {
+                    this._lastTapIndex = this._selectedIndex;
+                    this._lastTapTime = now;
+                }
+            } else if (!this._addingPoint && !this._mouseDragging && !this._touchMode && !this._writingMods && this._selectedIndex != -1 && this._selectedIndex < this._useFilterSettings.controlPointCount && this._isShelfOrPeak(this._useFilterSettings.controlPoints[this._selectedIndex])) {
+                // Espera um pouco antes de apagar, para dar tempo do duplo clique.
+                this._pendingDeletePoint = this._useFilterSettings.controlPoints[this._selectedIndex];
+                this._pendingDeleteIndex = this._selectedIndex;
+                this._pendingDeleteTimer = window.setTimeout(() => this._runPendingDelete(), FilterEditor._doubleClickMs);
+                this._dragChange = null;
+                this._mouseDragging = false;
+                this._deletingPoint = false;
+                this._mouseDown = false;
+                this._writingMods = false;
+                this._updateCursor();
+                return;
+            } else if (!this._addingPoint && !this._mouseDragging && !this._touchMode) {
                 if (this._selectedIndex < this._useFilterSettings.controlPointCount && this._selectedIndex != -1) {
                     const point: FilterControlPoint = this._useFilterSettings.controlPoints[this._selectedIndex];
                     if (this._forSong) {
@@ -492,7 +598,7 @@ export class FilterEditor {
 
             controlPointPath += FilterEditor._circlePath(pointX, pointY, this._pointRadius);
 
-            if (point.type == FilterType.highPass) {
+            if (point.type == FilterType.highPass || point.type == FilterType.lowShelf) {
                 dottedLinePath += "M " + 0 + " " + pointY + " L " + pointX + " " + pointY + " ";
             } else if (point.type == FilterType.lowPass) {
                 dottedLinePath += "M " + this._editorWidth + " " + pointY + " L " + pointX + " " + pointY + " ";

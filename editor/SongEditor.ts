@@ -51,7 +51,7 @@ import { SpectrumEditor, SpectrumEditorPrompt } from "./SpectrumEditor";
 import { CustomThemePrompt } from "./CustomThemePrompt";
 import { ThemePrompt } from "./ThemePrompt";
 import { TipPrompt } from "./TipPrompt";
-import { ChangeTempo, ChangeKeyOctave, ChangeChorus, ChangeEchoDelay, ChangeEchoSustain, ChangeReverb, ChangeVolume, ChangePan, ChangePatternSelection, ChangePatternsPerChannel, ChangePatternNumbers, ChangeSupersawDynamism, ChangeSupersawSpread, ChangeSupersawShape, ChangePulseWidth, ChangeFeedbackAmplitude, ChangeOperatorAmplitude, ChangeOperatorFrequency, ChangeDrumsetEnvelope, ChangePasteInstrument, ChangePreset, pickRandomPresetValue, ChangeRandomGeneratedInstrument, ChangeEQFilterType, ChangeNoteFilterType, ChangeEQFilterSimpleCut, ChangeEQFilterSimplePeak, ChangeNoteFilterSimpleCut, ChangeNoteFilterSimplePeak, ChangeScale, ChangeDetectKey, ChangeKey, ChangeRhythm, ChangeFeedbackType, ChangeAlgorithm, ChangeChipWave, ChangeNoiseWave, ChangeTransition, ChangeToggleEffects, ChangeVibrato, ChangeUnison, ChangeChord, ChangeSong, ChangePitchShift, ChangeDetune, ChangeDistortion, ChangeStringSustain, ChangeBitcrusherFreq, ChangeBitcrusherQuantization, ChangeCompressorThreshold, ChangeCompressorRatio, ChangeAddEnvelope, ChangeEnvelopeSpeed, ChangeAddChannelInstrument, ChangeRemoveChannelInstrument, ChangeCustomWave, ChangeOperatorWaveform, ChangeOperatorPulseWidth, ChangeSongTitle, ChangeVibratoDepth, ChangeVibratoSpeed, ChangeVibratoDelay, ChangeVibratoType, ChangePanDelay, ChangeArpeggioSpeed, ChangeFastTwoNoteArp, ChangeClicklessTransition, ChangeAliasing, ChangeSetPatternInstruments, ChangeHoldingModRecording, ChangeChipWavePlayBackwards, ChangeChipWaveStartOffset, ChangeChipWaveLoopEnd, ChangeChipWaveLoopStart, ChangeChipWaveLoopMode, ChangeChipWaveUseAdvancedLoopControls, ChangeDecimalOffset, ChangeUnisonVoices, ChangeUnisonSpread, ChangeUnisonOffset, ChangeUnisonExpression, ChangeUnisonSign, Change6OpFeedbackType, Change6OpAlgorithm, ChangeCustomAlgorythmorFeedback, ChangeRingMod, ChangeRingModHz, ChangeRingModChipWave, ChangeRingModPulseWidth, ChangeGranular, ChangeGrainSize, ChangeGrainAmounts, ChangeGrainRange, ChangeMonophonicTone, ChangePhaserMix, ChangePhaserFreq, ChangePhaserFeedback, ChangePhaserStages, ChangeInvertWave, ChangeUpperLimit, ChangeLowerLimit, pickNextPresetValue, ChangeChannelCount } from "./changes";
+import { ChangeTempo, ChangeKeyOctave, ChangeChorus, ChangeEchoDelay, ChangeEchoSustain, ChangeReverb, ChangeVolume, ChangePan, ChangePatternSelection, ChangePatternsPerChannel, ChangePatternNumbers, ChangeSupersawDynamism, ChangeSupersawSpread, ChangeSupersawShape, ChangePulseWidth, ChangeFeedbackAmplitude, ChangeOperatorAmplitude, ChangeOperatorFrequency, ChangeDrumsetEnvelope, ChangePasteInstrument, ChangePreset, pickRandomPresetValue, ChangeRandomGeneratedInstrument, ChangeEQFilterType, ChangeNoteFilterType, ChangeEQFilterSimpleCut, ChangeEQFilterSimplePeak, ChangeNoteFilterSimpleCut, ChangeNoteFilterSimplePeak, ChangeScale, ChangeDetectKey, ChangeKey, ChangeRhythm, ChangeFeedbackType, ChangeAlgorithm, ChangeChipWave, ChangeNoiseWave, ChangeTransition, ChangeToggleEffects, ChangeVibrato, ChangeUnison, ChangeChord, ChangeSong, ChangePitchShift, ChangeDetune, ChangeDistortion, ChangeStringSustain, ChangeBitcrusherFreq, ChangeBitcrusherQuantization, ChangeCompressorThreshold, ChangeCompressorRatio, ChangeSidechainChannel, ChangeSidechainDuck, ChangeSidechainLength, ChangeAddEnvelope, ChangeEnvelopeSpeed, ChangeAddChannelInstrument, ChangeRemoveChannelInstrument, ChangeCustomWave, ChangeOperatorWaveform, ChangeOperatorPulseWidth, ChangeSongTitle, ChangeVibratoDepth, ChangeVibratoSpeed, ChangeVibratoDelay, ChangeVibratoType, ChangePanDelay, ChangeArpeggioSpeed, ChangeFastTwoNoteArp, ChangeClicklessTransition, ChangeAliasing, ChangeSetPatternInstruments, ChangeHoldingModRecording, ChangeChipWavePlayBackwards, ChangeChipWaveStartOffset, ChangeChipWaveLoopEnd, ChangeChipWaveLoopStart, ChangeChipWaveLoopMode, ChangeChipWaveUseAdvancedLoopControls, ChangeDecimalOffset, ChangeUnisonVoices, ChangeUnisonSpread, ChangeUnisonOffset, ChangeUnisonExpression, ChangeUnisonSign, Change6OpFeedbackType, Change6OpAlgorithm, ChangeCustomAlgorythmorFeedback, ChangeRingMod, ChangeRingModHz, ChangeRingModChipWave, ChangeRingModPulseWidth, ChangeGranular, ChangeGrainSize, ChangeGrainAmounts, ChangeGrainRange, ChangeMonophonicTone, ChangePhaserMix, ChangePhaserFreq, ChangePhaserFeedback, ChangePhaserStages, ChangeInvertWave, ChangeUpperLimit, ChangeLowerLimit, pickNextPresetValue, ChangeChannelCount } from "./changes";
 
 import { TrackEditor } from "./TrackEditor";
 import { oscilloscopeCanvas } from "../global/Oscilloscope";
@@ -861,7 +861,7 @@ export class SongEditor {
     private readonly _tempoSlider: Slider = new Slider(input({ style: "margin: 0; vertical-align: middle;", type: "range", min: "1", max: "500", value: "160", step: "1" }), this.doc, (oldValue: number, newValue: number) => new ChangeTempo(this.doc, oldValue, newValue), false);
     private readonly _tempoStepper: HTMLInputElement = input({ style: "width: 4em; font-size: 80%; margin-left: 0.4em; vertical-align: middle;", type: "number", step: "1" });
     private readonly _songEqFilterEditor: FilterEditor = new FilterEditor(this.doc, false, false, true);
-    private readonly _songEqFilterZoom: HTMLButtonElement = button({ style: "margin-left:0em; padding-left:0.2em; height:1.5em; max-width: 12px;", onclick: () => this._openPrompt("customSongEQFilterSettings") }, "+");
+    private readonly _songEqFilterZoom: HTMLButtonElement = button({ title: "Open a bigger editor (zoom)", style: "margin-left:0em; padding: 0 0.15em; height:1.5em; min-width: 22px; max-width: 22px; font-size: 13px;", onclick: () => this._openPrompt("customSongEQFilterSettings") }, "🔍");
     private readonly _chorusSlider: Slider = new Slider(input({ style: "margin: 0;", type: "range", min: "0", max: Config.chorusRange - 1, value: "0", step: "1" }), this.doc, (oldValue: number, newValue: number) => new ChangeChorus(this.doc, oldValue, newValue), false);
     private readonly _chorusRow: HTMLDivElement = div({ class: "selectRow" }, span({ class: "tip", onclick: () => this._openPrompt("chorus") }, "Chorus:"), this._chorusSlider.container);
     private readonly _reverbSlider: Slider = new Slider(input({ style: "margin: 0; position: sticky,", type: "range", min: "0", max: Config.reverbRange - 1, value: "0", step: "1" }), this.doc, (oldValue: number, newValue: number) => new ChangeReverb(this.doc, oldValue, newValue), false);
@@ -979,7 +979,7 @@ export class SongEditor {
     private readonly _eqFilterAdvancedButton: HTMLButtonElement = button({ style: "font-size: x-small; width: 50%; height: 40%", class: "last-button no-underline", onclick: () => this._switchEQFilterType(false) }, "advanced");
     private readonly _eqFilterTypeRow: HTMLElement = div({ class: "selectRow", style: "padding-top: 4px; margin-bottom: 0px;" }, span({ style: "font-size: x-small;", class: "tip", onclick: () => this._openPrompt("filterType") }, "EQ Filt.Type:"), div({ class: "instrument-bar" }, this._eqFilterSimpleButton, this._eqFilterAdvancedButton));
     private readonly _eqFilterEditor: FilterEditor = new FilterEditor(this.doc);
-    private readonly _eqFilterZoom: HTMLButtonElement = button({ style: "margin-left:0em; padding-left:0.2em; height:1.5em; max-width: 12px;", onclick: () => this._openPrompt("customEQFilterSettings") }, "+");
+    private readonly _eqFilterZoom: HTMLButtonElement = button({ title: "Open a bigger editor (zoom)", style: "margin-left:0em; padding: 0 0.15em; height:1.5em; min-width: 22px; max-width: 22px; font-size: 13px;", onclick: () => this._openPrompt("customEQFilterSettings") }, "🔍");
     private readonly _eqFilterRow: HTMLElement = div({ class: "selectRow" }, span({ class: "tip", onclick: () => this._openPrompt("eqFilter") }, "EQ Filt:"), this._eqFilterZoom, this._eqFilterEditor.container);
     private readonly _eqFilterSimpleCutSlider: Slider = new Slider(input({ style: "margin: 0;", type: "range", min: "0", max: Config.filterSimpleCutRange - 1, value: "6", step: "1" }), this.doc, (oldValue: number, newValue: number) => new ChangeEQFilterSimpleCut(this.doc, oldValue, newValue), false);
     private _eqFilterSimpleCutRow: HTMLDivElement = div({ class: "selectRow", title: "Low-pass Filter Cutoff Frequency" }, span({ class: "tip", onclick: () => this._openPrompt("filterCutoff") }, "Filter Cut:"), this._eqFilterSimpleCutSlider.container);
@@ -990,7 +990,7 @@ export class SongEditor {
     private readonly _noteFilterAdvancedButton: HTMLButtonElement = button({ style: "font-size: x-small; width: 50%; height: 40%", class: "last-button no-underline", onclick: () => this._switchNoteFilterType(false) }, "advanced");
     private readonly _noteFilterTypeRow: HTMLElement = div({ class: "selectRow", style: "padding-top: 4px; margin-bottom: 0px;" }, span({ style: "font-size: x-small;", class: "tip", onclick: () => this._openPrompt("filterType") }, "Note Filt.Type:"), div({ class: "instrument-bar" }, this._noteFilterSimpleButton, this._noteFilterAdvancedButton));
     private readonly _noteFilterEditor: FilterEditor = new FilterEditor(this.doc, true);
-    private readonly _noteFilterZoom: HTMLButtonElement = button({ style: "margin-left:0em; padding-left:0.2em; height:1.5em; max-width: 12px;", onclick: () => this._openPrompt("customNoteFilterSettings") }, "+");
+    private readonly _noteFilterZoom: HTMLButtonElement = button({ title: "Open a bigger editor (zoom)", style: "margin-left:0em; padding: 0 0.15em; height:1.5em; min-width: 22px; max-width: 22px; font-size: 13px;", onclick: () => this._openPrompt("customNoteFilterSettings") }, "🔍");
     private readonly _noteFilterRow: HTMLElement = div({ class: "selectRow" }, span({ class: "tip", onclick: () => this._openPrompt("noteFilter") }, "Note Filt:"), this._noteFilterZoom, this._noteFilterEditor.container);
     private readonly _noteFilterSimpleCutSlider: Slider = new Slider(input({ style: "margin: 0;", type: "range", min: "0", max: Config.filterSimpleCutRange - 1, value: "6", step: "1" }), this.doc, (oldValue: number, newValue: number) => new ChangeNoteFilterSimpleCut(this.doc, oldValue, newValue), false);
     private _noteFilterSimpleCutRow: HTMLDivElement = div({ class: "selectRow", title: "Low-pass Filter Cutoff Frequency" }, span({ class: "tip", onclick: () => this._openPrompt("filterCutoff") }, "Filter Cut:"), this._noteFilterSimpleCutSlider.container);
@@ -1037,6 +1037,14 @@ export class SongEditor {
     private readonly _compressorThresholdRow: HTMLDivElement = div({ class: "selectRow" }, span({ class: "tip", onclick: () => this._openPrompt("compressorThreshold") }, "Threshold:"), this._compressorThresholdSlider.container);
     private readonly _compressorRatioSlider: Slider = new Slider(input({ style: "margin: 0;", type: "range", min: "0", max: Config.compressorRatios.length - 1, value: "3", step: "1" }), this.doc, (oldValue: number, newValue: number) => new ChangeCompressorRatio(this.doc, oldValue, newValue), false);
     private readonly _compressorRatioRow: HTMLDivElement = div({ class: "selectRow" }, span({ class: "tip", onclick: () => this._openPrompt("compressorRatio") }, "Ratio:"), this._compressorRatioSlider.container);
+    // ViberBox (sidechain, parte do compressor)
+    private readonly _sidechainChannelSelect: HTMLSelectElement = select();
+    private _sidechainChannelOptionsKey: string = "";
+    private readonly _sidechainChannelRow: HTMLDivElement = div({ class: "selectRow" }, span({ class: "tip", onclick: () => this._openPrompt("sidechain") }, "Sidechain:"), div({ class: "selectContainer" }, this._sidechainChannelSelect));
+    private readonly _sidechainDuckSlider: Slider = new Slider(input({ style: "margin: 0;", type: "range", min: "0", max: Config.sidechainDuckRange - 1, value: String(Config.sidechainDuckDefault), step: "1" }), this.doc, (oldValue: number, newValue: number) => new ChangeSidechainDuck(this.doc, oldValue, newValue), false);
+    private readonly _sidechainDuckRow: HTMLDivElement = div({ class: "selectRow" }, span({ class: "tip", style: "margin-left:4px;", onclick: () => this._openPrompt("sidechain") }, "‣ Duck:"), this._sidechainDuckSlider.container);
+    private readonly _sidechainLengthSlider: Slider = new Slider(input({ style: "margin: 0;", type: "range", min: "0", max: Config.sidechainLengths.length - 1, value: String(Config.sidechainLengthDefault), step: "1" }), this.doc, (oldValue: number, newValue: number) => new ChangeSidechainLength(this.doc, oldValue, newValue), false);
+    private readonly _sidechainLengthRow: HTMLDivElement = div({ class: "selectRow" }, span({ class: "tip", style: "margin-left:4px;", onclick: () => this._openPrompt("sidechain") }, "‣ Length:"), this._sidechainLengthSlider.container);
     private readonly _bitcrusherQuantizationRow: HTMLDivElement = div({ class: "selectRow" }, span({ class: "tip", onclick: () => this._openPrompt("bitcrusherQuantization") }, "Bit Crush:"), this._bitcrusherQuantizationSlider.container);
     private readonly _bitcrusherFreqSlider: Slider = new Slider(input({ style: "margin: 0;", type: "range", min: "0", max: Config.bitcrusherFreqRange - 1, value: "0", step: "1" }), this.doc, (oldValue: number, newValue: number) => new ChangeBitcrusherFreq(this.doc, oldValue, newValue), false);
     private readonly _bitcrusherFreqRow: HTMLDivElement = div({ class: "selectRow" }, span({ class: "tip", onclick: () => this._openPrompt("bitcrusherFreq") }, "Freq Crush:"), this._bitcrusherFreqSlider.container);
@@ -1288,6 +1296,9 @@ export class SongEditor {
         this._bitcrusherFreqRow,
         this._compressorThresholdRow,
         this._compressorRatioRow,
+        this._sidechainChannelRow,
+        this._sidechainDuckRow,
+        this._sidechainLengthRow,
         this._chorusRow,
         this._echoSustainRow,
         this._echoDelayRow,
@@ -1796,6 +1807,7 @@ export class SongEditor {
         this._monophonicNoteInputBox.addEventListener("input", this._whenSetMonophonicNote)
         this._vibratoSelect.addEventListener("change", this._whenSetVibrato);
         this._vibratoTypeSelect.addEventListener("change", this._whenSetVibratoType);
+        this._sidechainChannelSelect.addEventListener("change", () => this.doc.record(new ChangeSidechainChannel(this.doc, parseInt(this._sidechainChannelSelect.value))));
         this._playButton.addEventListener("click", this.togglePlay);
         this._pauseButton.addEventListener("click", this.togglePlay);
         this._recordButton.addEventListener("click", this._toggleRecord);
@@ -2241,6 +2253,12 @@ export class SongEditor {
                 return this._noteFilterSimplePeakSlider;
             case Config.modulators.dictionary["bit crush"].index:
                 return this._bitcrusherQuantizationSlider;
+            case Config.modulators.dictionary["compressor threshold"].index:
+                return this._compressorThresholdSlider;
+            case Config.modulators.dictionary["compressor ratio"].index:
+                return this._compressorRatioSlider;
+            case Config.modulators.dictionary["sidechain duck"].index:
+                return this._sidechainDuckSlider;
             case Config.modulators.dictionary["freq crush"].index:
                 return this._bitcrusherFreqSlider;
             case Config.modulators.dictionary["pitch shift"].index:
@@ -3164,9 +3182,34 @@ export class SongEditor {
                 this._compressorRatioSlider.updateValue(instrument.compressorRatio);
                 this._compressorThresholdSlider.input.title = (Config.compressorThresholdTopDb - instrument.compressorThreshold * Config.compressorThresholdStepDb) + " dB";
                 this._compressorRatioSlider.input.title = Config.compressorRatios[instrument.compressorRatio] + ":1";
+                // Sidechain: a lista mostra os canais de notas e de bateria (refeita só quando eles mudam).
+                const sidechainChannelCount: number = this.doc.song.pitchChannelCount + this.doc.song.noiseChannelCount;
+                let sidechainKey: string = String(sidechainChannelCount);
+                for (let i: number = 0; i < sidechainChannelCount; i++) sidechainKey += "|" + this.doc.song.channels[i].name;
+                if (sidechainKey != this._sidechainChannelOptionsKey) {
+                    this._sidechainChannelOptionsKey = sidechainKey;
+                    while (this._sidechainChannelSelect.firstChild) this._sidechainChannelSelect.removeChild(this._sidechainChannelSelect.firstChild);
+                    this._sidechainChannelSelect.appendChild(option({ value: "-1" }, "(none)"));
+                    for (let i: number = 0; i < sidechainChannelCount; i++) {
+                        const channelName: string = this.doc.song.channels[i].name;
+                        this._sidechainChannelSelect.appendChild(option({ value: String(i) }, (i + 1) + (channelName != "" ? ". " + channelName : (i < this.doc.song.pitchChannelCount ? ". Pitch" : ". Drums"))));
+                    }
+                }
+                const sidechainOn: boolean = instrument.sidechainChannel >= 0;
+                this._sidechainChannelSelect.value = String(instrument.sidechainChannel < sidechainChannelCount ? instrument.sidechainChannel : -1);
+                this._sidechainChannelRow.style.display = "";
+                this._sidechainDuckRow.style.display = sidechainOn ? "" : "none";
+                this._sidechainLengthRow.style.display = sidechainOn ? "" : "none";
+                this._sidechainDuckSlider.updateValue(instrument.sidechainDuck);
+                this._sidechainLengthSlider.updateValue(instrument.sidechainLength);
+                this._sidechainDuckSlider.input.title = Math.round(100 * instrument.sidechainDuck / (Config.sidechainDuckRange - 1)) + "%";
+                this._sidechainLengthSlider.input.title = Config.sidechainLengthNames[instrument.sidechainLength];
             } else {
                 this._compressorThresholdRow.style.display = "none";
                 this._compressorRatioRow.style.display = "none";
+                this._sidechainChannelRow.style.display = "none";
+                this._sidechainDuckRow.style.display = "none";
+                this._sidechainLengthRow.style.display = "none";
             }
 
             if (effectsIncludeNoteRange(instrument.effects)) {
@@ -3483,6 +3526,8 @@ export class SongEditor {
                             anyInstrumentRingMods:     boolean = false,
                             anyInstrumentGranulars:    boolean = false,
                             anyInstrumentPhasers:      boolean = false,
+                            anyInstrumentCompressors:  boolean = false,
+                            allInstrumentCompressors:  boolean = true,
                             anyInstrumentHasEnvelopes: boolean = false;
                         let allInstrumentPitchShifts:  boolean = true,
                             allInstrumentNoteFilters:  boolean = true,
@@ -3593,6 +3638,11 @@ export class SongEditor {
                             }
                             else {
                                 allInstrumentGranulars = false;
+                            }
+                            if (effectsIncludeCompressor(channel.instruments[instrumentIndex].effects)) {
+                                anyInstrumentCompressors = true;
+                            } else {
+                                allInstrumentCompressors = false;
                             }
                             if (effectsIncludePhaser(channel.instruments[instrumentIndex].effects)) {
                                 anyInstrumentPhasers = true;
@@ -3765,6 +3815,16 @@ export class SongEditor {
 
                         if (anyInstrumentHasVowels) {
                             settingList.push("vowel");
+                        }
+
+                        if (anyInstrumentCompressors) {
+                            settingList.push("compressor threshold");
+                            settingList.push("compressor ratio");
+                            settingList.push("sidechain duck");
+                        }
+                        if (!allInstrumentCompressors) {
+                            unusedSettingList.push("+ compressor threshold");
+                            unusedSettingList.push("+ compressor ratio");
                         }
 
                         if (anyInstrumentHasEnvelopes) {

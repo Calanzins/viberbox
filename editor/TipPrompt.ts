@@ -145,6 +145,7 @@ export class TipPrompt implements Prompt {
 					p("Filters are a way of emphasizing or diminishing different parts of a sound. Musical notes have a fundamental (base) frequency, but the sound of a musical note also has parts at higher frequencies and filters can adjust the volume of each of these parts based on their frequency."),
 					p("Click in the filter editor to insert, delete, or drag a filter control point. The horizontal position of the point determines which frequencies it affects, and the vertical position determines how the volume is affected at that frequency."),
 					p("Insert a new point on the left side of the filter editor to add a \"high-pass\" filter point, which additionally reduces the volume of lower frequencies, or insert a new point on the right side to add a \"low-pass\" filter point which reduces the volume of higher frequencies."),
+					p("Double-click a point in the middle to turn it into a \"low shelf\" (and back): it raises or lowers all the frequencies below it by the same amount. Raise a low shelf around 60 to 120 Hz for a heavier bass. The 🔍 button opens a bigger editor."),
 					p("You can also enable a \"Note Filter\" as an effect. EQ and note filters are mostly the same, but have different purposes. EQ filters are for overall adjustments, whereas note filters are for dynamic control and can be moved with envelopes. Note filters also change how the distortion effect sounds."),
 				);
 			} break;
@@ -383,6 +384,14 @@ export class TipPrompt implements Prompt {
 				message = div(
 					h2("Compressor Ratio"),
 					p("How strongly the compressor turns down what goes over the threshold: 1:1 does nothing, 4:1 is a firm compression, and 20:1 squashes the sound almost flat, like a limiter."),
+				);
+			} break;
+			case "sidechain": {
+				message = div(
+					h2("Sidechain"),
+					p("Pick a channel (usually the kick drum) and this instrument gets quieter every time that channel starts a note, then comes back up. That's the \"pumping\" sound of EDM, hardstyle and hardcore, and it also keeps the bass from fighting with the kick."),
+					p("Duck is how much the volume goes down on each note (at the max it goes silent for a moment). Length is how long it takes to come back, in beats, so it follows the tempo by itself."),
+					p("It works together with the compressor. If you only want the sidechain, set the Ratio to 1:1. Notes from a muted channel don't trigger it."),
 				);
 			} break;
 			case "bitcrusherQuantization": {

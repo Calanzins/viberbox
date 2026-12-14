@@ -1097,7 +1097,7 @@ export class FilterControlPoint {
 
     public getLinearGain(peakMult: number = 1.0): number {
         const power: number = (this.gain - Config.filterGainCenter) * Config.filterGainStep;
-        const neutral: number = (this.type == FilterType.peak) ? 0.0 : -0.5;
+        const neutral: number = (this.type == FilterType.peak || this.type == FilterType.lowShelf) ? 0.0 : -0.5;
         const interpolatedPower: number = neutral + (power - neutral) * peakMult;
         return Math.pow(2.0, interpolatedPower);
     }
@@ -1117,6 +1117,9 @@ export class FilterControlPoint {
                 break;
             case FilterType.peak:
                 filter.peak2ndOrder(cornerRadiansPerSample, linearGain, 1.0);
+                break;
+            case FilterType.lowShelf:
+                filter.lowShelf2ndOrder(cornerRadiansPerSample, linearGain, 1.0);
                 break;
             default:
                 throw new Error();
@@ -1139,6 +1142,9 @@ export class FilterControlPoint {
                 const distanceFromCenter: number = octave + Math.log2(Config.filterFreqReferenceHz / 2000.0);
                 const freqLoudness: number = Math.pow(1.0 / (1.0 + Math.pow(distanceFromCenter / 3.0, 2.0)), 2.0);
                 return Math.pow(0.5, 0.125 * Math.max(0.0, gainPow) + 0.1 * freqLoudness * Math.min(0.0, gainPow));
+            case FilterType.lowShelf:
+                // Compensa um pouco do volume ganho, como o peak (só quando sobe).
+                return Math.pow(0.5, 0.125 * Math.max(0.0, gainPow));
             default:
                 throw new Error();
         }
@@ -1712,6 +1718,10 @@ export class Instrument {
     // ViberBox (compressor): Threshold (0 = 0 dB ... 12 = -36 dB) e Ratio (índice de Config.compressorRatios).
     public compressorThreshold: number = 6;
     public compressorRatio: number = 3;
+    // ViberBox (sidechain): canal que faz este instrumento "abaixar" (-1 = nenhum), quanto e por quanto tempo.
+    public sidechainChannel: number = -1;
+    public sidechainDuck: number = Config.sidechainDuckDefault;
+    public sidechainLength: number = Config.sidechainLengthDefault;
 
     public algorithm: number = 0;
     public feedbackType: number = 0;
@@ -1848,6 +1858,9 @@ export class Instrument {
         this.invertWave = false;
         this.compressorThreshold = 6;
         this.compressorRatio = 3;
+        this.sidechainChannel = -1;
+        this.sidechainDuck = Config.sidechainDuckDefault;
+        this.sidechainLength = Config.sidechainLengthDefault;
         
         this.pan = Config.panCenter;
         this.panDelay = 0;
@@ -2196,6 +2209,11 @@ export class Instrument {
         if (effectsIncludeCompressor(this.effects)) {
             instrumentObject["compressorThreshold"] = this.compressorThreshold;
             instrumentObject["compressorRatio"] = this.compressorRatio;
+            if (this.sidechainChannel >= 0) {
+                instrumentObject["sidechainChannel"] = this.sidechainChannel;
+                instrumentObject["sidechainDuck"] = this.sidechainDuck;
+                instrumentObject["sidechainLength"] = this.sidechainLength;
+            }
         }
         if (effectsIncludePanning(this.effects)) {
             instrumentObject["pan"] = Math.round(100 * (this.pan - Config.panCenter) / Config.panCenter);
@@ -2713,6 +2731,9 @@ export class Instrument {
         if (instrumentObject["compressorRatio"] != undefined) {
             this.compressorRatio = clamp(0, Config.compressorRatios.length, instrumentObject["compressorRatio"] | 0);
         }
+        this.sidechainChannel = (instrumentObject["sidechainChannel"] != undefined) ? Math.max(-1, instrumentObject["sidechainChannel"] | 0) : -1;
+        if (instrumentObject["sidechainDuck"] != undefined) this.sidechainDuck = clamp(0, Config.sidechainDuckRange, instrumentObject["sidechainDuck"] | 0);
+        if (instrumentObject["sidechainLength"] != undefined) this.sidechainLength = clamp(0, Config.sidechainLengths.length, instrumentObject["sidechainLength"] | 0);
 
         if (instrumentObject["upperNoteLimit"] != undefined) {
             this.upperNoteLimit = instrumentObject["upperNoteLimit"]
@@ -3942,7 +3963,13 @@ export class Song {
                     buffer.push(base64IntToCharCode[+instrument.invertWave]);
                 }
                 if (effectsIncludeCompressor(instrument.effects)) {
-                    buffer.push(base64IntToCharCode[instrument.compressorThreshold], base64IntToCharCode[instrument.compressorRatio]);
+                    // ViberBox (sidechain): o bit 32 do threshold avisa que vêm mais 4 letras (canal, duck, length).
+                    // Músicas antigas nunca têm esse bit, então continuam abrindo iguais.
+                    const hasSidechain: boolean = instrument.sidechainChannel >= 0;
+                    buffer.push(base64IntToCharCode[instrument.compressorThreshold | (hasSidechain ? 32 : 0)], base64IntToCharCode[instrument.compressorRatio]);
+                    if (hasSidechain) {
+                        buffer.push(base64IntToCharCode[(instrument.sidechainChannel >> 6) & 63], base64IntToCharCode[instrument.sidechainChannel & 63], base64IntToCharCode[instrument.sidechainDuck], base64IntToCharCode[instrument.sidechainLength]);
+                    }
                 }
                 if (effectsIncludeNoteRange(instrument.effects)) {
                     buffer.push(base64IntToCharCode[instrument.upperNoteLimit >> 6], base64IntToCharCode[instrument.upperNoteLimit & 0x3f]);
@@ -5733,8 +5760,16 @@ export class Song {
                         instrument.invertWave = base64CharCodeToInt[compressed.charCodeAt(charIndex++)] ? true : false;
                     }
                     if (effectsIncludeCompressor(instrument.effects)) {
-                        instrument.compressorThreshold = clamp(0, Config.compressorThresholdRange, base64CharCodeToInt[compressed.charCodeAt(charIndex++)]);
+                        const thresholdChar: number = base64CharCodeToInt[compressed.charCodeAt(charIndex++)];
+                        instrument.compressorThreshold = clamp(0, Config.compressorThresholdRange, thresholdChar & 31);
                         instrument.compressorRatio = clamp(0, Config.compressorRatios.length, base64CharCodeToInt[compressed.charCodeAt(charIndex++)]);
+                        if (thresholdChar & 32) {
+                            instrument.sidechainChannel = (base64CharCodeToInt[compressed.charCodeAt(charIndex++)] << 6) | base64CharCodeToInt[compressed.charCodeAt(charIndex++)];
+                            instrument.sidechainDuck = clamp(0, Config.sidechainDuckRange, base64CharCodeToInt[compressed.charCodeAt(charIndex++)]);
+                            instrument.sidechainLength = clamp(0, Config.sidechainLengths.length, base64CharCodeToInt[compressed.charCodeAt(charIndex++)]);
+                        } else {
+                            instrument.sidechainChannel = -1;
+                        }
                     }
                     if (effectsIncludeNoteRange(instrument.effects)) {
                         instrument.upperNoteLimit = (base64CharCodeToInt[compressed.charCodeAt(charIndex++)] << 6) + base64CharCodeToInt[compressed.charCodeAt(charIndex++)];
@@ -8882,6 +8917,11 @@ class InstrumentState {
     public compressorMakeup: number = 1.0;
     public compressorRelease: number = 1.0;
     public compressorEnvelope: number = 0.0;
+    // ViberBox (sidechain): amostras desde a última nota do canal escolhido, duração da volta, profundidade e ataque.
+    public sidechainSince: number = 1e9;
+    public sidechainLength: number = 1.0;
+    public sidechainDepth: number = 0.0;
+    public sidechainAttack: number = 1.0;
 
     public phaserSamples: Float32Array | null = null;
     public phaserPrevInputs: Float32Array | null = null;
@@ -9031,6 +9071,7 @@ class InstrumentState {
 
         this.invertWave = false;
         this.compressorEnvelope = 0.0;
+        this.sidechainSince = 1e9;
 
         this.awake = false;
         this.flushingDelayLines = false;
@@ -9083,12 +9124,37 @@ class InstrumentState {
         if (effectsIncludeCompressor(this.effects)) {
             // ViberBox (compressor): acima do threshold, o volume cresce só 1/ratio do que cresceria.
             // O ganho de compensação devolve metade do que é tirado de um som no topo da escala (-20 dB).
-            const ratio: number = Config.compressorRatios[instrument.compressorRatio] || 1;
+            // Os moduladores "compressor threshold/ratio" substituem os sliders enquanto estão ativos.
+            let thresholdSetting: number = instrument.compressorThreshold;
+            if (synth.isModActive(Config.modulators.dictionary["compressor threshold"].index, channelIndex, instrumentIndex)) {
+                thresholdSetting = synth.getModValue(Config.modulators.dictionary["compressor threshold"].index, channelIndex, instrumentIndex, false);
+            }
+            let ratioSetting: number = instrument.compressorRatio;
+            if (synth.isModActive(Config.modulators.dictionary["compressor ratio"].index, channelIndex, instrumentIndex)) {
+                ratioSetting = synth.getModValue(Config.modulators.dictionary["compressor ratio"].index, channelIndex, instrumentIndex, false);
+            }
+            ratioSetting = Math.max(0, Math.min(Config.compressorRatios.length - 1, ratioSetting));
+            const ratioLow: number = Math.floor(ratioSetting);
+            const ratioHigh: number = Math.min(Config.compressorRatios.length - 1, ratioLow + 1);
+            const ratio: number = Config.compressorRatios[ratioLow] + (Config.compressorRatios[ratioHigh] - Config.compressorRatios[ratioLow]) * (ratioSetting - ratioLow);
             const topLevel: number = Math.pow(10.0, Config.compressorThresholdTopDb / 20.0);
-            this.compressorThreshold = topLevel * Math.pow(10.0, -instrument.compressorThreshold * Config.compressorThresholdStepDb / 20.0);
+            this.compressorThreshold = topLevel * Math.pow(10.0, -thresholdSetting * Config.compressorThresholdStepDb / 20.0);
             this.compressorSlope = 1.0 / ratio - 1.0;
             this.compressorMakeup = Math.pow(topLevel / this.compressorThreshold, (1.0 - 1.0 / ratio) * 0.5);
             this.compressorRelease = 1.0 - Math.exp(-1.0 / (Config.compressorReleaseSeconds * synth.samplesPerSecond));
+
+            // Sidechain: se o canal escolhido começou uma nota agora, recomeça o "abaixar e voltar".
+            if (instrument.sidechainChannel >= 0 && instrument.sidechainChannel != channelIndex && synth.sidechainNoteStartsNow(instrument.sidechainChannel)) {
+                this.sidechainSince = 0;
+            }
+            let duckSetting: number = instrument.sidechainDuck;
+            if (synth.isModActive(Config.modulators.dictionary["sidechain duck"].index, channelIndex, instrumentIndex)) {
+                duckSetting = synth.getModValue(Config.modulators.dictionary["sidechain duck"].index, channelIndex, instrumentIndex, false);
+            }
+            this.sidechainDepth = instrument.sidechainChannel >= 0 ? Math.max(0, Math.min(1, duckSetting / (Config.sidechainDuckRange - 1))) : 0.0;
+            const samplesPerBeat: number = samplesPerTick * Config.ticksPerPart * Config.partsPerBeat;
+            this.sidechainLength = Math.max(1, (Config.sidechainLengths[instrument.sidechainLength] || 1) * samplesPerBeat);
+            this.sidechainAttack = Math.max(1, Config.sidechainAttackSeconds * synth.samplesPerSecond);
         }
         const usesInvertWave: boolean = effectsIncludeInvertWave(this.effects);
 
@@ -10226,6 +10292,22 @@ export class Synth {
     private nextModValues: (number | null)[] = [];
     public nextModInsValues: (number | null)[][][] = [];
     private isPlayingSong: boolean = false;
+    private sidechainSongPlaying: boolean = false;
+
+    // ViberBox (sidechain): true quando o canal começa uma nota agora (no 1º tick da parte em que a nota começa).
+    public sidechainNoteStartsNow(channelIndex: number): boolean {
+        if (!this.sidechainSongPlaying || this.tick != 0 || this.song == null) return false;
+        const song: Song = this.song;
+        if (channelIndex < 0 || channelIndex >= song.pitchChannelCount + song.noiseChannelCount) return false;
+        if (song.channels[channelIndex].muted) return false;
+        const pattern: Pattern | null = song.getPattern(channelIndex, this.bar);
+        if (pattern == null) return false;
+        const time: number = this.beat * Config.partsPerBeat + this.part;
+        for (const note of pattern.notes) {
+            if (note.start == time) return true;
+        }
+        return false;
+    }
     private isRecording: boolean = false;
     private liveInputEndTime: number = 0.0;
     private browserAutomaticallyClearsAudioBuffer: boolean = true; // Assume true until proven otherwise. Older Chrome does not clear the buffer so it needs to be cleared manually.
@@ -10991,6 +11073,7 @@ export class Synth {
     }
 
     public synthesize(outputDataL: Float32Array, outputDataR: Float32Array, outputBufferLength: number, playSong: boolean = true): void {
+        this.sidechainSongPlaying = playSong; // ViberBox: vale também para exportar (que não chama play()).
         if (this.song == null) {
             outputDataL.fill(0.0);
             outputDataR.fill(0.0);
@@ -14535,7 +14618,11 @@ export class Synth {
 				const compressorThreshold = +instrumentState.compressorThreshold;
 				const compressorSlope = +instrumentState.compressorSlope;
 				const compressorMakeup = +instrumentState.compressorMakeup;
-				const compressorRelease = +instrumentState.compressorRelease;`
+				const compressorRelease = +instrumentState.compressorRelease;
+				let sidechainSince = +instrumentState.sidechainSince;
+				const sidechainLength = +instrumentState.sidechainLength;
+				const sidechainDepth = +instrumentState.sidechainDepth;
+				const sidechainAttack = +instrumentState.sidechainAttack;`
             }
 
             // The eq filter volume is also used to fade out the instrument state, so always include it.
@@ -14863,7 +14950,14 @@ export class Synth {
 					if (compressorEnvelope > compressorThreshold) {
 						sample *= Math.pow(compressorEnvelope / compressorThreshold, compressorSlope);
 					}
-					sample *= compressorMakeup;`
+					sample *= compressorMakeup;
+					if (sidechainSince < sidechainLength) {
+						// Sidechain: abaixa rápido (ataque de 3 ms, sem estalo) e volta numa curva até o fim do Length.
+						const sidechainRest = 1.0 - sidechainSince / sidechainLength;
+						const sidechainAttackPart = sidechainSince < sidechainAttack ? sidechainSince / sidechainAttack : 1.0;
+						sample *= 1.0 - sidechainDepth * sidechainAttackPart * sidechainRest * sidechainRest;
+						sidechainSince++;
+					}`
             }
 
             if (usesPanning) {
@@ -15026,7 +15120,8 @@ export class Synth {
                 effectsSource += `
 				
 				if (!Number.isFinite(compressorEnvelope) || compressorEnvelope < epsilon) compressorEnvelope = 0.0;
-				instrumentState.compressorEnvelope = compressorEnvelope;`
+				instrumentState.compressorEnvelope = compressorEnvelope;
+				instrumentState.sidechainSince = sidechainSince;`
             }
 
             if (usesDelays) {

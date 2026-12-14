@@ -2770,6 +2770,7 @@ export class ChangeBitcrusherFreq extends ChangeInstrumentSlider {
 export class ChangeCompressorThreshold extends ChangeInstrumentSlider {
     constructor(doc: SongDocument, oldValue: number, newValue: number) {
         super(doc);
+        doc.synth.unsetMod(Config.modulators.dictionary["compressor threshold"].index, doc.channel, doc.getCurrentInstrument());
         this._instrument.compressorThreshold = newValue;
         doc.notifier.changed();
         if (oldValue != newValue) this._didSomething();
@@ -2779,9 +2780,44 @@ export class ChangeCompressorThreshold extends ChangeInstrumentSlider {
 export class ChangeCompressorRatio extends ChangeInstrumentSlider {
     constructor(doc: SongDocument, oldValue: number, newValue: number) {
         super(doc);
+        doc.synth.unsetMod(Config.modulators.dictionary["compressor ratio"].index, doc.channel, doc.getCurrentInstrument());
         this._instrument.compressorRatio = newValue;
         doc.notifier.changed();
         if (oldValue != newValue) this._didSomething();
+    }
+}
+
+// ViberBox (sidechain): quanto abaixa e por quanto tempo.
+export class ChangeSidechainDuck extends ChangeInstrumentSlider {
+    constructor(doc: SongDocument, oldValue: number, newValue: number) {
+        super(doc);
+        doc.synth.unsetMod(Config.modulators.dictionary["sidechain duck"].index, doc.channel, doc.getCurrentInstrument());
+        this._instrument.sidechainDuck = newValue;
+        doc.notifier.changed();
+        if (oldValue != newValue) this._didSomething();
+    }
+}
+
+export class ChangeSidechainLength extends ChangeInstrumentSlider {
+    constructor(doc: SongDocument, oldValue: number, newValue: number) {
+        super(doc);
+        this._instrument.sidechainLength = newValue;
+        doc.notifier.changed();
+        if (oldValue != newValue) this._didSomething();
+    }
+}
+
+// ViberBox (sidechain): qual canal faz este instrumento abaixar (-1 = nenhum).
+export class ChangeSidechainChannel extends Change {
+    constructor(doc: SongDocument, newValue: number) {
+        super();
+        const instrument: Instrument = doc.song.channels[doc.channel].instruments[doc.getCurrentInstrument()];
+        if (instrument.sidechainChannel != newValue) {
+            instrument.sidechainChannel = newValue;
+            instrument.preset = instrument.type;
+            doc.notifier.changed();
+            this._didSomething();
+        }
     }
 }
 
@@ -3119,6 +3155,23 @@ export class ChangeSongFilterMovePoint extends UndoableChange {
         protected _doBackwards(): void {
  this._point.freq = this._oldFreq;
         this._point.gain = this._oldGain;
+        this._doc.notifier.changed();
+    }
+}
+
+// ViberBox: troca o tipo de um ponto do filtro (peak <-> low shelf, com duplo clique).
+export class ChangeFilterPointType extends UndoableChange {
+    constructor(private readonly _doc: SongDocument, private readonly _point: FilterControlPoint, private readonly _oldType: FilterType, private readonly _newType: FilterType) {
+        super(false);
+        this._didSomething();
+        this.redo();
+    }
+    protected _doForwards(): void {
+        this._point.type = this._newType;
+        this._doc.notifier.changed();
+    }
+    protected _doBackwards(): void {
+        this._point.type = this._oldType;
         this._doc.notifier.changed();
     }
 }

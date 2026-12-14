@@ -36,6 +36,7 @@ export const enum FilterType {
     lowPass,
     highPass,
     peak,
+    lowShelf, // ViberBox: sobe ou desce todo o grave abaixo do ponto, por igual.
     length,
 }
 
@@ -1267,8 +1268,16 @@ export class Config {
     public static readonly compressorThresholdStepDb: number = 3;
     public static readonly compressorRatios: ReadonlyArray<number> = [1, 1.5, 2, 3, 4, 6, 10, 20];
     public static readonly compressorReleaseSeconds: number = 0.15;
+    // ViberBox (sidechain, dentro do compressor): quando o canal escolhido começa uma nota, o volume
+    // deste instrumento abaixa (Duck) e volta ao normal ao longo de Length (em batidas).
+    public static readonly sidechainDuckRange: number = 13;
+    public static readonly sidechainDuckDefault: number = 9;
+    public static readonly sidechainLengths: ReadonlyArray<number> = [0.125, 0.25, 0.5, 0.75, 1, 1.5, 2];
+    public static readonly sidechainLengthNames: ReadonlyArray<string> = ["1/8 beat", "1/4 beat", "1/2 beat", "3/4 beat", "1 beat", "1.5 beats", "2 beats"];
+    public static readonly sidechainLengthDefault: number = 4;
+    public static readonly sidechainAttackSeconds: number = 0.003;
     public static readonly filterMaxPoints: number = 12;
-    public static readonly filterTypeNames: ReadonlyArray<string> = ["low-pass", "high-pass", "peak"]; // See FilterType enum above.
+    public static readonly filterTypeNames: ReadonlyArray<string> = ["low-pass", "high-pass", "peak", "low-shelf"]; // See FilterType enum above.
     public static readonly filterMorphCount: number = 10; // Number of filter shapes allowed for modulating between. Counts the 0/default position.
 
     public static readonly filterSimpleCutRange: number = 11;
@@ -2348,6 +2357,22 @@ export class Config {
             maxRawVol: Config.maxVowelModValue, newNoteVol: 1, forSong: false, convertRealFactor: 0, associatedEffect: EffectType.length, maxIndex: 0,
             promptName: "Vowel",
             promptDesc: [ "Picks which vowel a vocal sample sings on each note (for samples with vowels, like Cookie). At 0, the vowel follows the pitch like before (C = 1st vowel, C# = 2nd...). At 1 it sings the 1st vowel (A for Cookie), 2 the 2nd (E), 3 the 3rd (I), 4 the 4th (O). Numbers above the sample's vowel count sing its last vowel.", "The vowel is chosen when each note starts, so draw the modulator note at the same time as (or before) the sung note.", "[$LO - $HI]" ] },
+        // ViberBox (compressor): também no FIM da lista, pelo mesmo motivo.
+        { name: "compressor threshold",
+            pianoName: "Comp Thresh",
+            maxRawVol: Config.compressorThresholdRange - 1, newNoteVol: 6, forSong: false, convertRealFactor: 0, associatedEffect: EffectType.compressor, maxIndex: 0,
+            promptName: "Compressor Threshold",
+            promptDesc: [ "Changes the compressor's threshold over time, just like the Threshold slider.", "At $LO the compressor only touches the loudest sounds; each step down lowers the threshold by 3 dB, so at $HI it acts on almost everything.", "[OVERWRITING] [$LO - $HI]" ] },
+        { name: "compressor ratio",
+            pianoName: "Comp Ratio",
+            maxRawVol: Config.compressorRatios.length - 1, newNoteVol: 3, forSong: false, convertRealFactor: 0, associatedEffect: EffectType.compressor, maxIndex: 0,
+            promptName: "Compressor Ratio",
+            promptDesc: [ "Changes the compressor's ratio over time, just like the Ratio slider.", "$LO is 1:1 (no compression), then 1.5:1, 2:1, 3:1, 4:1, 6:1, 10:1 and $HI is 20:1 (almost a limiter).", "[OVERWRITING] [$LO - $HI]" ] },
+        { name: "sidechain duck",
+            pianoName: "SC Duck",
+            maxRawVol: Config.sidechainDuckRange - 1, newNoteVol: Config.sidechainDuckDefault, forSong: false, convertRealFactor: 0, associatedEffect: EffectType.compressor, maxIndex: 0,
+            promptName: "Sidechain Duck",
+            promptDesc: [ "Changes how much the sidechain turns this instrument down on each note of the chosen channel, just like the Duck slider.", "At $LO it doesn't duck at all; at $HI it goes silent for a moment on each note.", "[OVERWRITING] [$LO - $HI]" ] },
         ]);
 }
 
