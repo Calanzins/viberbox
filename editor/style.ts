@@ -562,7 +562,7 @@ html {
 }
 /* Com a aba Audio aberta, o painel da faixa entra no lugar do instrumento. */
 .beepboxEditor .audioEffectsPanel {
-	display: none;
+	display: none !important; /* a regra de .editor-controls, mais abaixo, mostraria o painel sempre */
 }
 .beepboxEditor .audioEffectsOpen > * {
 	display: none !important;
