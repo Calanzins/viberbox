@@ -267,7 +267,10 @@ html {
 
 .beepboxEditor .pattern-area {
 	grid-area: pattern-area;
-	height: 481px;
+	/* 481px das notas + 26px das abas Notes/Audio */
+	height: 507px;
+	padding-top: 26px;
+	box-sizing: border-box;
 	display: flex;
 	flex-direction: row;
 	position: relative;
@@ -276,6 +279,369 @@ html {
 .beepboxEditor .track-area {
 	grid-area: track-area;
 	background-image: url(${getLocalStorageItem("customTheme2", "")});
+}
+
+/* ViberBox: faixas de áudio embaixo dos canais. */
+.beepboxEditor .patternAreaTabs {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 24px;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.beepboxEditor .patternAreaTab {
+	flex: none;
+	width: auto;
+	white-space: nowrap;
+	height: 22px;
+	padding: 0 8px;
+	font-size: 12px;
+	line-height: 20px;
+	opacity: 0.6;
+}
+.beepboxEditor .patternAreaTab.active {
+	opacity: 1;
+	color: ${ColorConfig.uiWidgetBackground};
+	background: ${ColorConfig.primaryText};
+}
+.beepboxEditor .audioViewControls .audioTrackButton.active, .beepboxEditor .audioSelectionBar .audioTrackButton.active {
+	color: ${ColorConfig.uiWidgetBackground};
+	background: ${ColorConfig.primaryText};
+}
+.beepboxEditor .audioViewControls {
+	margin-left: auto;
+	display: flex;
+	gap: 4px;
+}
+/* A tela de áudio cobre a área das notas (que continua existindo embaixo). */
+.beepboxEditor .audioTrackEditor {
+	position: absolute;
+	top: 26px;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 10;
+	background-color: ${ColorConfig.editorBackground};
+}
+.beepboxEditor .audioScroll {
+	width: 100%;
+	height: 100%;
+	overflow: auto;
+}
+.beepboxEditor .audioContent {
+	position: relative;
+	min-height: 100%;
+	overflow: clip;
+}
+.beepboxEditor .audioRuler {
+	display: block;
+	position: sticky;
+	top: 0;
+	left: 0;
+	height: 20px;
+	z-index: 8;
+	cursor: pointer;
+	background-color: ${ColorConfig.editorBackground};
+}
+.beepboxEditor .audioSongEnd {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 6;
+	box-sizing: border-box;
+	border-left: 2px solid ${ColorConfig.linkAccent};
+	background: rgba(0, 0, 0, 0.6);
+	pointer-events: none;
+}
+.beepboxEditor .audioPlayhead {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 2px;
+	z-index: 9;
+	background: ${ColorConfig.playhead};
+	pointer-events: none;
+}
+.beepboxEditor .audioTrackFooter {
+	height: 30px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	position: sticky;
+	left: 0;
+	width: max-content;
+	padding: 0 4px;
+	color: ${ColorConfig.secondaryText};
+	font-size: 12px;
+}
+.beepboxEditor .audioTrackButton {
+	flex: none;
+	width: auto;
+	white-space: nowrap;
+	height: 20px;
+	min-width: 22px;
+	padding: 0 4px;
+	font-size: 11px;
+	margin: 0;
+	line-height: 18px;
+}
+.beepboxEditor .audioTrackLane {
+	position: absolute;
+	left: 0;
+	box-sizing: border-box;
+	border-top: 1px solid ${ColorConfig.uiWidgetBackground};
+}
+.beepboxEditor .audioTrackLabel {
+	position: sticky;
+	left: 0;
+	top: 0;
+	z-index: 7;
+	height: 16px;
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 0 2px;
+	font-size: 10px;
+	color: ${ColorConfig.secondaryText};
+}
+.beepboxEditor .audioTrackLabel .audioTrackButton {
+	height: 14px;
+	min-width: 18px;
+	font-size: 9px;
+	line-height: 12px;
+	padding: 0 2px;
+}
+.beepboxEditor .audioClip {
+	position: absolute;
+	box-sizing: border-box;
+	overflow: hidden;
+	border-radius: 3px;
+	border: 1px solid ${ColorConfig.linkAccent};
+	background: rgba(119, 68, 255, 0.35);
+	cursor: grab;
+}
+.beepboxEditor .audioClipSelected {
+	border-color: ${ColorConfig.primaryText};
+	background: rgba(150, 110, 255, 0.6);
+}
+.beepboxEditor .audioClipErased {
+	opacity: 0.15;
+}
+/* As alças aparecem ao passar o mouse ou com o clipe selecionado. */
+.beepboxEditor .audioFadeHandle {
+	position: absolute;
+	top: 0;
+	width: 10px;
+	height: 10px;
+	z-index: 3;
+	border-radius: 50%;
+	background: ${ColorConfig.primaryText};
+	opacity: 0;
+	cursor: ew-resize;
+}
+.beepboxEditor .audioTrimHandle {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 6px;
+	z-index: 2;
+	background: ${ColorConfig.primaryText};
+	opacity: 0;
+	cursor: ew-resize;
+}
+.beepboxEditor .audioVolumeLine {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 8px;
+	z-index: 1;
+	opacity: 0.25;
+	cursor: ns-resize;
+	background: linear-gradient(to bottom, transparent 3px, ${ColorConfig.primaryText} 3px, ${ColorConfig.primaryText} 4px, transparent 4px);
+}
+.beepboxEditor .audioVolumeValue {
+	position: absolute;
+	left: 16px;
+	top: 6px;
+	padding: 0 3px;
+	font-size: 11px;
+	color: ${ColorConfig.primaryText};
+	background: ${ColorConfig.editorBackground};
+}
+.beepboxEditor .audioClip:hover .audioFadeHandle, .beepboxEditor .audioClipSelected .audioFadeHandle {
+	opacity: 0.9;
+}
+.beepboxEditor .audioClip:hover .audioVolumeLine, .beepboxEditor .audioClipSelected .audioVolumeLine {
+	opacity: 0.8;
+}
+.beepboxEditor .audioClip:hover .audioTrimHandle, .beepboxEditor .audioClipSelected .audioTrimHandle {
+	opacity: 0.35;
+}
+/* Durante um gesto, o cursor é o do gesto em toda parte. */
+.beepboxEditor .audioGesture .audioClip, .beepboxEditor .audioGesture .audioClip * {
+	cursor: inherit;
+}
+.beepboxEditor .audioCutTool .audioClip, .beepboxEditor .audioCutTool .audioClip * {
+	cursor: crosshair;
+}
+.beepboxEditor .audioOverlay {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 7;
+	pointer-events: none;
+}
+.beepboxEditor .audioCutMark {
+	position: absolute;
+	width: 2px;
+	margin-left: -1px;
+	background: #f66;
+}
+.beepboxEditor .audioSelectBox {
+	position: absolute;
+	box-sizing: border-box;
+	border: 1px dashed ${ColorConfig.primaryText};
+	background: rgba(255, 255, 255, 0.1);
+}
+.beepboxEditor .audioSelectionBar {
+	position: absolute;
+	left: 4px;
+	bottom: 24px;
+	z-index: 11;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 6px;
+	border: 1px solid ${ColorConfig.uiWidgetBackground};
+	border-radius: 4px;
+	font-size: 12px;
+	color: ${ColorConfig.primaryText};
+	background: ${ColorConfig.editorBackground};
+}
+.beepboxEditor .audioRecordButton, .beepboxEditor .patternAreaTab.recording, .beepboxEditor .audioRecordBar > span {
+	color: #f55;
+}
+.beepboxEditor .audioRecording .audioRecordButton {
+	opacity: 0.3;
+	pointer-events: none;
+}
+.beepboxEditor .audioRecordRegion {
+	position: absolute;
+	z-index: 5;
+	border-radius: 3px;
+	background: rgba(255, 60, 60, 0.35);
+	pointer-events: none;
+}
+.beepboxEditor .audioRecordBar {
+	border-color: #f55;
+}
+.beepboxEditor .audioRecordLevel {
+	width: 60px;
+	height: 8px;
+	overflow: hidden;
+	border-radius: 4px;
+	background: ${ColorConfig.uiWidgetBackground};
+}
+.beepboxEditor .audioRecordLevelFill {
+	width: 0;
+	height: 100%;
+	background: #5d5;
+}
+.beepboxEditor .audioTimingGroup {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	white-space: nowrap;
+}
+/* Com a aba Audio aberta, o painel da faixa entra no lugar do instrumento. */
+.beepboxEditor .audioEffectsPanel {
+	display: none;
+}
+.beepboxEditor .audioEffectsOpen > * {
+	display: none !important;
+}
+.beepboxEditor .audioEffectsOpen > .audioEffectsPanel {
+	display: block !important;
+}
+.beepboxEditor .audioEqRow {
+	margin: 4px 0;
+}
+.beepboxEditor .audioEqRow .filterEditor {
+	height: 80px !important;
+}
+.beepboxEditor .audioTrackSelected {
+	color: ${ColorConfig.primaryText};
+	background: ${ColorConfig.uiWidgetBackground};
+	border-radius: 3px;
+}
+.beepboxEditor .audioTrackLabel .audioTrackButton.active {
+	color: ${ColorConfig.uiWidgetBackground};
+	background: ${ColorConfig.primaryText};
+}
+/* Toque: Move / Cut / Delete, e botões e alças do tamanho de um dedo. */
+.beepboxEditor .audioTouchOnly {
+	display: none;
+}
+.beepboxEditor .audioTouch .audioTouchOnly, .beepboxEditor .audioTouch.audioViewControls .audioTouchOnly {
+	display: inline-block;
+}
+.beepboxEditor .audioTouch .audioScroll {
+	touch-action: pan-x pan-y;
+}
+.beepboxEditor .audioTouch .audioTrackLabel {
+	height: 30px;
+	font-size: 13px;
+}
+.beepboxEditor .audioTouch .audioTrackLabel .audioTrackButton {
+	height: 28px;
+	min-width: 30px;
+	font-size: 13px;
+	line-height: 26px;
+}
+.beepboxEditor .audioTouch .audioFadeHandle {
+	width: 22px;
+	height: 22px;
+}
+.beepboxEditor .audioTouch .audioTrimHandle {
+	width: 16px;
+}
+.beepboxEditor .audioTouch .audioVolumeLine {
+	height: 20px;
+	margin-top: -6px;
+	background: linear-gradient(to bottom, transparent 9px, ${ColorConfig.primaryText} 9px, ${ColorConfig.primaryText} 11px, transparent 11px);
+}
+.beepboxEditor .audioTouch.audioTrackEditor .audioSelectionBar {
+	right: 4px;
+	flex-wrap: wrap;
+}
+.beepboxEditor .audioTouch .audioSelectionBar .audioTrackButton {
+	height: 28px;
+	line-height: 26px;
+	padding: 0 7px;
+}
+.beepboxEditor .audioClipMissing {
+	background: rgba(200, 40, 40, 0.35);
+	border-color: #f66;
+}
+.beepboxEditor .audioClipMuted {
+	opacity: 0.4;
+}
+.beepboxEditor .audioClipName {
+	position: absolute;
+	left: 3px;
+	bottom: 1px;
+	font-size: 10px;
+	color: ${ColorConfig.primaryText};
+	white-space: nowrap;
+	pointer-events: none;
+	text-shadow: 0 0 2px black;
 }
 
 .beepboxEditor .loopEditor {
@@ -532,7 +898,7 @@ html {
 .beepboxEditor .overlapButton {
 	position: absolute;
 	right: 10px;
-	top: 90px;
+	top: 116px;
 	width: auto;
 	padding: 0 6px;
 	font-size: 11px;
@@ -604,10 +970,10 @@ html {
 	color: var(--primary-text);
 }
 .beepboxEditor .zoomInButton {
-	top: 10px;
+	top: 36px;
 }
 .beepboxEditor .zoomOutButton {
-	top: 50px;
+	top: 76px;
 }
 .beepboxEditor .zoomInButton::before {
 	content: "";

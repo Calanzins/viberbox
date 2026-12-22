@@ -64,6 +64,36 @@ export async function storeLocalSampleForUrl(url: string, data: ArrayBuffer): Pr
 	database.close();
 }
 
+// Endereços de todos os arquivos guardados. O tamanho de cada um já está no próprio endereço.
+export async function listLocalSampleUrls(): Promise<string[]> {
+	const database: IDBDatabase = await openDatabase();
+	const keys: IDBValidKey[] = await new Promise<IDBValidKey[]>((resolve, reject) => {
+		const request: IDBRequest = database.transaction(storeName, "readonly").objectStore(storeName).getAllKeys();
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+	database.close();
+	return keys.map((key: IDBValidKey) => {
+		const text: string = String(key);
+		return localSamplePrefix + text.slice(0, text.indexOf("/") + 1) + encodeURIComponent(text.slice(text.indexOf("/") + 1));
+	});
+}
+
+export function localSampleSizeOf(url: string): number {
+	return parseInt(localSampleKeyOf(url)) || 0;
+}
+
+export async function deleteLocalSamples(urls: string[]): Promise<void> {
+	const database: IDBDatabase = await openDatabase();
+	await new Promise<void>((resolve, reject) => {
+		const transaction: IDBTransaction = database.transaction(storeName, "readwrite");
+		for (const url of urls) transaction.objectStore(storeName).delete(localSampleKeyOf(url));
+		transaction.oncomplete = () => resolve();
+		transaction.onerror = () => reject(transaction.error);
+	});
+	database.close();
+}
+
 // Lê os bytes guardados. Devolve null se o arquivo não está neste aparelho.
 export async function loadLocalSample(url: string): Promise<ArrayBuffer | null> {
 	const database: IDBDatabase = await openDatabase();

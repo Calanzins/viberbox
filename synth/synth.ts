@@ -7,6 +7,7 @@ import { Deque } from "./Deque";
 import { events } from "../global/Events";
 import { FilterCoefficients, FrequencyResponse, DynamicBiquadFilter, warpInfinityToNyquist } from "./filtering";
 import { xxHash32 } from "js-xxhash";
+import { AudioTrack, AudioClipPlayer, audioTracksToLinkText, audioTracksFromLinkText, audioTracksToJsonObject, audioTracksFromJsonObject, loadAudioSourcesOf, AudioSourceData, getAudioSource } from "./AudioClips";
 import { updateFromJukeBox1, updateFromJukeBox2, updateFromJukeBox3, updateFromJukeBox4, updateFromSlarmoosBox } from "./PresetUpdates";
 
 declare global {
@@ -259,7 +260,7 @@ const enum SongTagCode {
     feedbackEnvelope = CharCode.V, // added in BeepBox URL version 6, DEPRECATED
     pulseWidth = CharCode.W, // added in BeepBox URL version 7
     aliases = CharCode.X, // added in JummBox URL version 4 for aliases, DEPRECATED, [UB] repurposed for PWM decimal offset (DEPRECATED as well)
-    //                      = CharCode.Y, 
+    audioTracks = CharCode.Y, // ViberBox: faixas de áudio (clipes), texto JSON codificado como endereço
     //	                    = CharCode.Z,
     //	                    = CharCode.NUM_0,
     //	                    = CharCode.NUM_1,
@@ -3376,6 +3377,8 @@ export class Song {
     public noiseChannelCount: number;
     public modChannelCount: number;
     public readonly channels: Channel[] = [];
+    // ViberBox: faixas de áudio (clipes livres na linha do tempo), embaixo dos canais.
+    public audioTracks: AudioTrack[] = [];
     public limitDecay: number = 4.0;
     public limitRise: number = 4000.0;
     public compressionThreshold: number = 1.0;
@@ -3649,6 +3652,8 @@ export class Song {
             this.eqSubFilters[i] = null;
         }
 
+        this.audioTracks = [];
+
         //This is the tab's display name
         this.title = "Untitled";
         document.title = this.title + " - " + EditorConfig.versionDisplayName;
@@ -3708,6 +3713,13 @@ export class Song {
         // Actual encoded string follows
         for (let i: number = 0; i < encodedSongTitle.length; i++) {
             buffer.push(encodedSongTitle.charCodeAt(i));
+        }
+
+        // ViberBox: faixas de áudio. Só aparece no link se a música tiver alguma, então as outras não mudam.
+        if (this.audioTracks.length > 0) {
+            const audioText: string = audioTracksToLinkText(this.audioTracks);
+            buffer.push(SongTagCode.audioTracks, base64IntToCharCode[(audioText.length >> 12) & 0x3f], base64IntToCharCode[(audioText.length >> 6) & 0x3f], base64IntToCharCode[audioText.length & 0x3f]);
+            for (let i: number = 0; i < audioText.length; i++) buffer.push(audioText.charCodeAt(i));
         }
 
         buffer.push(SongTagCode.channelCount, base64IntToCharCode[this.pitchChannelCount], base64IntToCharCode[this.noiseChannelCount], base64IntToCharCode[this.modChannelCount]);
@@ -4649,6 +4661,12 @@ export class Song {
         let useSlowerArpSpeed: boolean = false;
         let useFastTwoNoteArp: boolean = false;
         while (charIndex < compressed.length) switch (command = compressed.charCodeAt(charIndex++)) {
+            case SongTagCode.audioTracks: {
+                const audioTextLength: number = (base64CharCodeToInt[compressed.charCodeAt(charIndex++)] << 12) + (base64CharCodeToInt[compressed.charCodeAt(charIndex++)] << 6) + base64CharCodeToInt[compressed.charCodeAt(charIndex++)];
+                this.audioTracks = audioTracksFromLinkText(compressed.substring(charIndex, charIndex + audioTextLength));
+                charIndex += audioTextLength;
+                loadAudioSourcesOf(this.audioTracks);
+            } break;
             case SongTagCode.songTitle: {
                 // Length of song name string
                 var songNameLength = (base64CharCodeToInt[compressed.charCodeAt(charIndex++)] << 6) + base64CharCodeToInt[compressed.charCodeAt(charIndex++)];
@@ -7150,6 +7168,10 @@ export class Song {
             result["customSamples"] = EditorConfig.customSamples;
         }
 
+        if (this.audioTracks.length > 0) {
+            result["audioTracks"] = audioTracksToJsonObject(this.audioTracks);
+        }
+
         return result;
     }
 
@@ -7625,6 +7647,9 @@ export class Song {
         } else {
             this.eqFilter.reset();
         }
+
+        this.audioTracks = audioTracksFromJsonObject(jsonObject["audioTracks"]);
+        loadAudioSourcesOf(this.audioTracks);
 
         for (let i: number = 0; i < Config.filterMorphCount - 1; i++) {
             if (jsonObject["songEq" + i]) {
@@ -9923,6 +9948,30 @@ class InstrumentState {
     }
 }
 
+// ViberBox (faixas de áudio): o caminho de uma faixa com efeitos. Os efeitos dos instrumentos recebem som mono;
+// para um áudio estéreo continuar estéreo, passa um lado de cada vez, cada um com o seu estado.
+class AudioTrackBus {
+    public left: Float32Array = new Float32Array(0);
+    public right: Float32Array = new Float32Array(0);
+    public readonly states: InstrumentState[] = [new InstrumentState(), new InstrumentState()];
+    public computed: boolean = false; // os parâmetros deste tick já foram calculados
+    public stereo: boolean = false;
+
+    public reset(): void {
+        for (const state of this.states) state.resetAllEffects();
+        this.computed = false;
+    }
+
+    public prepare(length: number, bufferIndex: number, runEnd: number): void {
+        if (this.left.length < length) {
+            this.left = new Float32Array(length);
+            this.right = new Float32Array(length);
+        }
+        this.left.fill(0.0, bufferIndex, runEnd);
+        this.right.fill(0.0, bufferIndex, runEnd);
+    }
+}
+
 class ChannelState {
     public readonly instruments: InstrumentState[] = [];
     public muted: boolean = false;
@@ -10293,13 +10342,23 @@ export class Synth {
     public nextModInsValues: (number | null)[][][] = [];
     private isPlayingSong: boolean = false;
     private sidechainSongPlaying: boolean = false;
+    // ViberBox (faixas de áudio): toca os clipes junto com a música. audioOnlyTrack != -1 toca só uma
+    // faixa (usado pelos stems); audioMuted cala todas (stems dos canais).
+    private readonly audioClipPlayer: AudioClipPlayer = new AudioClipPlayer();
+    private readonly audioBuses: (AudioTrackBus | null)[] = []; // um por faixa; null = sem efeitos
+    private audioScratchL: Float32Array = new Float32Array(0);
+    private audioScratchR: Float32Array = new Float32Array(0);
+    public audioOnlyTrack: number = -1;
+    // Nos stems, os outros canais ficam mudos só para gravar um por vez: o sidechain segue os mudos de verdade.
+    public sidechainMutes: boolean[] | null = null;
+    public audioMuted: boolean = false;
 
     // ViberBox (sidechain): true quando o canal começa uma nota agora (no 1º tick da parte em que a nota começa).
     public sidechainNoteStartsNow(channelIndex: number): boolean {
         if (!this.sidechainSongPlaying || this.tick != 0 || this.song == null) return false;
         const song: Song = this.song;
         if (channelIndex < 0 || channelIndex >= song.pitchChannelCount + song.noiseChannelCount) return false;
-        if (song.channels[channelIndex].muted) return false;
+        if (this.sidechainMutes != null ? this.sidechainMutes[channelIndex] : song.channels[channelIndex].muted) return false;
         const pattern: Pattern | null = song.getPattern(channelIndex, this.bar);
         if (pattern == null) return false;
         const time: number = this.beat * Config.partsPerBeat + this.part;
@@ -10309,7 +10368,7 @@ export class Synth {
         return false;
     }
     private isRecording: boolean = false;
-    private liveInputEndTime: number = 0.0;
+    public liveInputEndTime: number = 0.0;
     private browserAutomaticallyClearsAudioBuffer: boolean = true; // Assume true until proven otherwise. Older Chrome does not clear the buffer so it needs to be cleared manually.
 
     public static readonly tempFilterStartCoefficients: FilterCoefficients = new FilterCoefficients();
@@ -10359,6 +10418,20 @@ export class Synth {
 
     private audioCtx: any | null = null;
     private scriptNode: any | null = null;
+
+    // ViberBox: para gravar o microfone no mesmo relógio da música (ver editor/MicRecorder.ts).
+    public onAudioOutput: ((left: Float32Array, playbackTime: number, wasPlaying: boolean, wasCountingIn: boolean) => void) | null = null;
+    public get audioContext(): AudioContext | null {
+        return this.audioCtx;
+    }
+    public get outputNode(): AudioNode | null {
+        return this.scriptNode;
+    }
+    // Quantas amostras já se passaram desde o começo do compasso atual.
+    public getSamplesIntoBar(): number {
+        const samplesPerTick: number = this.getSamplesPerTick();
+        return Math.round(this.getTicksIntoBar() * samplesPerTick + (samplesPerTick - this.tickSampleCountdown));
+    }
 
     public get playing(): boolean {
         return this.isPlayingSong;
@@ -10718,6 +10791,89 @@ export class Synth {
                 }
             }
         }
+        this.audioClipPlayer.reset();
+        for (const bus of this.audioBuses) if (bus != null) bus.reset();
+    }
+
+    // ViberBox (faixas de áudio): mistura os clipes. As faixas sem efeitos vão direto para a saída; as outras
+    // passam pelos mesmos efeitos dos instrumentos (e a cauda do eco e do reverb continua depois do clipe).
+    private mixAudioTracks(outputDataL: Float32Array, outputDataR: Float32Array, bufferIndex: number, runLength: number, samplesPerTick: number, playing: boolean): void {
+        const tracks: AudioTrack[] = this.song!.audioTracks;
+        const runEnd: number = bufferIndex + runLength;
+        const partsPerSample: number = 1.0 / (samplesPerTick * Config.ticksPerPart);
+        const startParts: number = ((this.bar * this.song!.beatsPerBar + this.beat) * Config.partsPerBeat + this.part)
+            + (this.tick + 1.0 - this.tickSampleCountdown / samplesPerTick) / Config.ticksPerPart;
+        const tickEndParts: number = startParts + this.tickSampleCountdown * partsPerSample;
+
+        const buses: (AudioTrackBus | null)[] = this.audioBuses;
+        while (buses.length > tracks.length) buses.pop();
+        for (let trackIndex: number = 0; trackIndex < tracks.length; trackIndex++) {
+            const track: AudioTrack = tracks[trackIndex];
+            if (!track.hasEffects || (this.audioOnlyTrack != -1 && this.audioOnlyTrack != trackIndex)) {
+                buses[trackIndex] = null;
+                continue;
+            }
+            let bus: AudioTrackBus | null = buses[trackIndex];
+            if (bus == null) bus = buses[trackIndex] = new AudioTrackBus();
+            bus.prepare(outputDataL.length, bufferIndex, runEnd);
+            if (this.isAtStartOfTick || !bus.computed) this.computeAudioBus(bus, track, samplesPerTick, playing, startParts, tickEndParts, partsPerSample);
+        }
+
+        if (playing) {
+            const songVolume: number = Config.modulators.dictionary["song volume"].index;
+            const masterGain: number = this.isModActive(songVolume) ? this.getModValue(songVolume, undefined, undefined, false) / 100.0 : 1.0;
+            this.audioClipPlayer.mix(tracks, outputDataL, outputDataR, bufferIndex, runLength, startParts, partsPerSample, this.samplesPerSecond, this.audioOnlyTrack, buses, masterGain);
+        } else {
+            this.audioClipPlayer.reset();
+        }
+
+        const monoBuffer: Float32Array = this.tempMonoInstrumentSampleBuffer!;
+        for (const bus of buses) {
+            if (bus == null || !bus.states[0].awake) continue;
+            monoBuffer.set(bus.left.subarray(bufferIndex, runEnd), bufferIndex);
+            if (!bus.stereo) {
+                Synth.effectsSynth(this, outputDataL, outputDataR, bufferIndex, runLength, bus.states[0]);
+                continue;
+            }
+            // Estéreo: da passagem do lado esquerdo aproveita a saída esquerda, e da do direito, a direita.
+            if (this.audioScratchL.length < outputDataL.length) {
+                this.audioScratchL = new Float32Array(outputDataL.length);
+                this.audioScratchR = new Float32Array(outputDataL.length);
+            }
+            const scratchL: Float32Array = this.audioScratchL;
+            const scratchR: Float32Array = this.audioScratchR;
+            scratchL.fill(0.0, bufferIndex, runEnd);
+            Synth.effectsSynth(this, scratchL, scratchR, bufferIndex, runLength, bus.states[0]);
+            monoBuffer.set(bus.right.subarray(bufferIndex, runEnd), bufferIndex);
+            scratchR.fill(0.0, bufferIndex, runEnd);
+            for (let i: number = bufferIndex; i < runEnd; i++) outputDataL[i] += scratchL[i];
+            Synth.effectsSynth(this, scratchL, scratchR, bufferIndex, runLength, bus.states[1]);
+            for (let i: number = bufferIndex; i < runEnd; i++) outputDataR[i] += scratchR[i];
+        }
+    }
+
+    // Uma vez por tick, como nos instrumentos: calcula os parâmetros e se a faixa ainda faz som.
+    private computeAudioBus(bus: AudioTrackBus, track: AudioTrack, samplesPerTick: number, playing: boolean, startParts: number, tickEndParts: number, partsPerSample: number): void {
+        const partsPerSecond: number = partsPerSample * this.samplesPerSecond;
+        let active: boolean = false;
+        let stereo: boolean = false;
+        for (const clip of track.clips) {
+            const data: AudioSourceData | null = getAudioSource(clip.source);
+            if (data == null) continue;
+            if (data.left != data.right) stereo = true;
+            if (playing && !track.muted && !clip.muted && clip.start < tickEndParts && clip.start + clip.length * partsPerSecond > startParts) active = true;
+        }
+        if (bus.stereo && !stereo) bus.states[1].resetAllEffects();
+        bus.stereo = stereo;
+        bus.computed = true;
+        for (let side: number = 0; side < (stereo ? 2 : 1); side++) {
+            const state: InstrumentState = bus.states[side];
+            if (state.deactivateAfterThisTick) state.deactivate();
+            state.tonesAddedInThisTick = active;
+            if (active) state.awake = true;
+            // O canal -1 não existe, então nenhum modulador de canal vale aqui.
+            if (state.awake) state.compute(this, track.rack, samplesPerTick, Math.ceil(samplesPerTick), null, -1, 0);
+        }
     }
 
     public setModValue(volumeStart: number, volumeEnd: number, channelIndex: number, instrumentIndex: number, setting: number): number {
@@ -10954,7 +11110,10 @@ export class Synth {
         if (!this.isPlayingSong && performance.now() >= this.liveInputEndTime) {
             this.deactivateAudio();
         } else {
+            const wasPlaying: boolean = this.isPlayingSong;
+            const wasCountingIn: boolean = this.countInMetronome;
             this.synthesize(outputDataL, outputDataR, outputBuffer.length, this.isPlayingSong);
+            if (this.onAudioOutput != null) this.onAudioOutput(outputDataL, audioProcessingEvent.playbackTime, wasPlaying, wasCountingIn);
 
             if (this.oscEnabled) {
                 if (this.oscRefreshEventTimer <= 0) {
@@ -11353,6 +11512,13 @@ export class Synth {
                 } else {
                     this.startedMetronome = false;
                 }
+            }
+
+            // ViberBox: clipes das faixas de áudio, misturados antes do EQ e do limitador da música.
+            if (!this.audioMuted && song.audioTracks.length > 0) {
+                this.mixAudioTracks(outputDataL, outputDataR, bufferIndex, runLength, samplesPerTick, playSong && !this.countInMetronome);
+            } else {
+                this.audioClipPlayer.reset();
             }
 
             // Post processing:

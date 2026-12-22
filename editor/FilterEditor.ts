@@ -67,10 +67,18 @@ export class FilterEditor {
 
     private _forSong: boolean = false;
 
-    constructor(private _doc: SongDocument, useNoteFilter: boolean = false, larger: boolean = false, forSong: boolean = false) {
+    constructor(private _doc: SongDocument, useNoteFilter: boolean = false, larger: boolean = false, forSong: boolean = false, size: { width: number, height: number } | null = null) {
         this._useNoteFilter = useNoteFilter;
         this._larger = larger;
         this._forSong = forSong;
+        if (size != null) {
+            // ViberBox (faixas de áudio): um editor maior que o do instrumento, sem precisar da janela de zoom.
+            this._editorWidth = size.width;
+            this._editorHeight = size.height;
+            this._pointRadius = 4;
+            this._svg.setAttribute("viewBox", "0 0 " + size.width + " " + size.height);
+            this._highlight.setAttribute("r", "6");
+        }
 
         if (this._larger) {
             this.container.addEventListener("keydown", this._whenKeyPressed)

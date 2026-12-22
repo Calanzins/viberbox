@@ -10,6 +10,7 @@ import { HTML } from "imperative-html/dist/esm/elements-strict";
 import { ArrayBufferWriter } from "./ArrayBufferWriter";
 import { makeZip, ZipEntry } from "./ZipWriter";
 import { isLocalSampleUrl, loadLocalSample, localSampleNameOf } from "../synth/LocalSamples";
+import { audioSourcesOf, loadAudioSourcesOf } from "../synth/AudioClips";
 
 // ViberBox: arquivo de descrição dentro do .zip de "música + samples".
 export const songZipManifestName: string = "viberbox-song.json";
@@ -282,7 +283,23 @@ export class ExportPrompt implements Prompt {
         input.value = Math.floor(Math.max(Number(input.min), Math.min(Number(input.max), Number(input.value)))) + "";
     }
 
+    // ViberBox: espera o áudio das faixas de áudio carregar antes de gravar (senão sairia sem a voz).
     private _export = (): void => {
+        if (this.outputStarted == true)
+            return;
+        if (this._doc.song.audioTracks.length > 0 && ["wav", "mp3", "ogg", "opus", "stems"].indexOf(this._formatSelect.value) != -1) {
+            this.outputStarted = true;
+            this._outputProgressLabel.innerText = "Loading audio...";
+            loadAudioSourcesOf(this._doc.song.audioTracks).then(() => {
+                this.outputStarted = false;
+                this._exportNow();
+            });
+            return;
+        }
+        this._exportNow();
+    }
+
+    private _exportNow = (): void => {
         if (this.outputStarted == true)
             return;
         window.localStorage.setItem("exportFormat", this._formatSelect.value);
@@ -418,6 +435,9 @@ export class ExportPrompt implements Prompt {
         this._outputProgressBar.style.setProperty("width", "0%");
         this._outputProgressLabel.innerText = "0%";
 
+        // Num stem, os outros canais estão mudos só para gravar este: o sidechain segue a música de verdade.
+        if (type == "stems") this.synth.sidechainMutes = this._doc.song.channels.map((channel) => channel.muted);
+
         this.synth.loopRepeatCount = Number(this._loopDropDown.value) - 1;
         if (!this._enableIntro.checked) {
             for (let introIter: number = 0; introIter < this._doc.song.loopStart; introIter++) {
@@ -514,11 +534,14 @@ export class ExportPrompt implements Prompt {
         const samples: { url: string, file: string }[] = [];
         const missing: string[] = [];
         const usedFileNames: Dictionary<boolean> = {};
-        const sampleLinks: string[] = EditorConfig.customSamples != null ? EditorConfig.customSamples : [];
+        // ViberBox: os arquivos das faixas de áudio também vão no .zip, do mesmo jeito que os samples.
+        const sampleLinks: string[] = (EditorConfig.customSamples != null ? EditorConfig.customSamples : []).concat(audioSourcesOf(this._doc.song.audioTracks));
+        const packedUrls: Dictionary<boolean> = {};
         for (const link of sampleLinks) {
             // Os links podem vir com opções na frente: "!r60,a0!local:1234/kick.wav".
             const url: string = link.charAt(0) == "!" && link.indexOf("!", 1) != -1 ? link.slice(link.indexOf("!", 1) + 1) : link;
-            if (!isLocalSampleUrl(url)) continue;
+            if (!isLocalSampleUrl(url) || packedUrls[url]) continue;
+            packedUrls[url] = true;
             const data: ArrayBuffer | null = await loadLocalSample(url);
             if (data == null) {
                 missing.push(localSampleNameOf(url));
@@ -557,6 +580,10 @@ export class ExportPrompt implements Prompt {
         for (let channelIndex: number = 0; channelIndex < song.pitchChannelCount + song.noiseChannelCount; channelIndex++) {
             if (!song.channels[channelIndex].muted) this._stemQueue.push(channelIndex);
         }
+        // ViberBox: cada faixa de áudio com clipes vira um stem também (número negativo: -1 = faixa 1).
+        for (let trackIndex: number = 0; trackIndex < song.audioTracks.length; trackIndex++) {
+            if (!song.audioTracks[trackIndex].muted && song.audioTracks[trackIndex].clips.length > 0) this._stemQueue.push(-(trackIndex + 1));
+        }
         this._stemCount = this._stemQueue.length;
         if (this._stemCount == 0) {
             this.outputStarted = false;
@@ -576,6 +603,9 @@ export class ExportPrompt implements Prompt {
         for (let i: number = 0; i < stemSong.pitchChannelCount + stemSong.noiseChannelCount; i++) {
             stemSong.channels[i].muted = (i != channelIndex);
         }
+        for (let i: number = 0; i < stemSong.audioTracks.length; i++) {
+            stemSong.audioTracks[i].muted = (-(i + 1) != channelIndex);
+        }
         // Limitador e compressor gerais voltam ao padrão: assim cada stem não é "apertado" sozinho
         // e a soma dos stems no outro programa fica igual à música. O volume geral continua.
         stemSong.compressionRatio = 1.0;
@@ -591,11 +621,22 @@ export class ExportPrompt implements Prompt {
     private _finishStem(): void {
         const song: Song = this._doc.song;
         const channelIndex: number = this._currentStemChannel;
-        const isNoise: boolean = channelIndex >= song.pitchChannelCount;
-        const defaultName: string = isNoise ? "Noise " + (channelIndex - song.pitchChannelCount + 1) : "Pitch " + (channelIndex + 1);
-        const channelName: string = song.channels[channelIndex].name.trim() != "" ? song.channels[channelIndex].name.trim() : defaultName;
+        let channelName: string;
+        let stemNumber: number;
+        if (channelIndex < 0) {
+            // Faixa de áudio: vem depois dos canais na numeração.
+            const trackIndex: number = -channelIndex - 1;
+            const trackName: string = song.audioTracks[trackIndex].name.trim();
+            channelName = trackName != "" ? trackName : "Audio " + (trackIndex + 1);
+            stemNumber = song.pitchChannelCount + song.noiseChannelCount + trackIndex + 1;
+        } else {
+            const isNoise: boolean = channelIndex >= song.pitchChannelCount;
+            const defaultName: string = isNoise ? "Noise " + (channelIndex - song.pitchChannelCount + 1) : "Pitch " + (channelIndex + 1);
+            channelName = song.channels[channelIndex].name.trim() != "" ? song.channels[channelIndex].name.trim() : defaultName;
+            stemNumber = channelIndex + 1;
+        }
         const safeName: string = channelName.replace(/[\\/:*?"<>|]/g, "_");
-        const number: string = (channelIndex + 1 < 10 ? "0" : "") + (channelIndex + 1);
+        const number: string = (stemNumber < 10 ? "0" : "") + stemNumber;
         const wav: ArrayBuffer = ExportPrompt._encodeWav(this.recordedSamplesL, this.recordedSamplesR, this.synth.samplesPerSecond);
         this._stemEntries.push({ name: number + " " + safeName + ".wav", data: new Uint8Array(wav) });
         // Libera o áudio bruto deste canal antes de gravar o próximo (economiza memória).

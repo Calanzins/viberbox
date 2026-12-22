@@ -7,6 +7,7 @@ import { Change, ChangeGroup, ChangeSequence, UndoableChange } from "./Change";
 import { SongDocument } from "./SongDocument";
 import { ColorConfig } from "./ColorConfig";
 import { Slider } from "./HTMLWrapper";
+import { AudioTrack } from "../synth/AudioClips";
 
 /*
 function setModified(instrument: any) {
@@ -5804,5 +5805,17 @@ export class ChangeSetEnvelopeWaveform extends Change {
             doc.notifier.changed();
             this._didSomething();
         }
+    }
+}
+
+// ViberBox (faixas de áudio): qualquer mudança nas faixas/clipes. O Desfazer volta o link inteiro,
+// então basta mexer na lista e avisar a tela.
+export class ChangeAudioTracks extends Change {
+    // changed = false: um slider que voltou ao valor de antes (não vira um passo do Desfazer).
+    constructor(doc: SongDocument, mutate: (tracks: AudioTrack[]) => void, changed: boolean = true) {
+        super();
+        mutate(doc.song.audioTracks);
+        doc.notifier.changed();
+        if (changed) this._didSomething();
     }
 }

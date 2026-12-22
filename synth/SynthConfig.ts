@@ -1276,6 +1276,9 @@ export class Config {
     public static readonly sidechainLengthNames: ReadonlyArray<string> = ["1/8 beat", "1/4 beat", "1/2 beat", "3/4 beat", "1 beat", "1.5 beats", "2 beats"];
     public static readonly sidechainLengthDefault: number = 4;
     public static readonly sidechainAttackSeconds: number = 0.003;
+    // ViberBox (faixas de áudio): volume de um clipe em relação ao arquivo, para ficar parecido com o
+    // mesmo arquivo tocado como sample de um instrumento no volume padrão.
+    public static readonly audioClipGain: number = 0.125;
     public static readonly filterMaxPoints: number = 12;
     public static readonly filterTypeNames: ReadonlyArray<string> = ["low-pass", "high-pass", "peak", "low-shelf"]; // See FilterType enum above.
     public static readonly filterMorphCount: number = 10; // Number of filter shapes allowed for modulating between. Counts the 0/default position.

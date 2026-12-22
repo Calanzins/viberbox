@@ -29,6 +29,7 @@ import { FilterEditor } from "./FilterEditor";
 import { LimiterPrompt } from "./LimiterPrompt";
 import { CustomScalePrompt } from "./CustomScalePrompt";
 import { LoopEditor } from "./LoopEditor";
+import { AudioTrackEditor } from "./AudioTrackEditor";
 import { MoveNotesSidewaysPrompt } from "./MoveNotesSidewaysPrompt";
 import { MuteEditor } from "./MuteEditor";
 import { OctaveScrollBar } from "./OctaveScrollBar";
@@ -42,6 +43,7 @@ import { SongDurationPrompt } from "./SongDurationPrompt";
 import { SustainPrompt } from "./SustainPrompt";
 import { SongRecoveryPrompt } from "./SongRecoveryPrompt";
 import { MySongsPrompt } from "./MySongsPrompt";
+import { AudioFilesPrompt } from "./AudioFilesPrompt";
 import { InstrumentLibraryPrompt } from "./InstrumentLibraryPrompt";
 import { SoundFontPrompt } from "./SoundFontPrompt";
 import { InstallAppPrompt, isRunningAsInstalledApp, onInstallAvailabilityChanged, tryNativeInstall } from "./InstallAppPrompt";
@@ -755,6 +757,7 @@ export class SongEditor {
     private readonly _trackEditor: TrackEditor = new TrackEditor(this.doc, this);
     private readonly _muteEditor: MuteEditor = new MuteEditor(this.doc, this);
     private readonly _loopEditor: LoopEditor = new LoopEditor(this.doc, this._trackEditor);
+    private readonly _audioTrackEditor: AudioTrackEditor = new AudioTrackEditor(this.doc);
     private readonly _piano: Piano = new Piano(this.doc);
     private readonly _octaveScrollBar: OctaveScrollBar = new OctaveScrollBar(this.doc, this._piano);
     private readonly _playButton: HTMLButtonElement = button({ class: "playButton", type: "button", title: "Play (Space)" }, span("Play"));
@@ -792,6 +795,7 @@ export class SongEditor {
         option({ value: "viewPlayer" }, "▶ View in Song Player (⇧P)"),
         option({ value: "copyEmbed" }, "⎘ Copy HTML Embed Code"),
         option({ value: "mySongs" }, "💾 My Songs..."), // ViberBox: músicas salvas com nome
+        option({ value: "audioFiles" }, "🎙 Audio Files..."), // ViberBox: gravações e samples guardados aqui
         option({ value: "installApp" }, "📲 Install App..."), // ViberBox: instalar como app (some se já for o app)
         option({ value: "songRecovery" }, "⚠ Recent Songs... (`)"), // */
     );
@@ -1387,6 +1391,9 @@ export class SongEditor {
         this._patternEditor.container,
         this._patternEditorNext.container,
     );
+    // Faixas de áudio: as abas em cima da área das notas trocam entre as notas e o áudio.
+    private readonly _notesTab: HTMLButtonElement = button({ class: "patternAreaTab active", type: "button", title: "Show the notes" }, "🎹 Notes");
+    private readonly _audioTab: HTMLButtonElement = button({ class: "patternAreaTab", type: "button", title: "Show the audio tracks (vocals and recordings)" }, "🎙 Audio");
     private readonly _patternArea: HTMLDivElement = div({ class: "pattern-area" },
         this._piano.container,
         this._patternEditorRow,
@@ -1394,6 +1401,8 @@ export class SongEditor {
         this._zoomInButton,
         this._zoomOutButton,
         this._overlapButton,
+        this._audioTrackEditor.container,
+        div({ class: "patternAreaTabs" }, this._notesTab, this._audioTab, this._audioTrackEditor.controls),
     );
     private readonly _trackContainer: HTMLDivElement = div({ class: "trackContainer" },
         this._trackEditor.container,
@@ -1484,7 +1493,8 @@ export class SongEditor {
     );
     private readonly _instrumentSettingsArea: HTMLDivElement = div({ class: "instrument-settings-area" },
         this._instrumentSettingsGroup,
-        this._modulatorGroup);
+        this._modulatorGroup,
+        this._audioTrackEditor.effects.container); // ViberBox: aparece no lugar dos outros com a aba Audio aberta
     public readonly _settingsArea: HTMLDivElement = div({ class: "settings-area noSelection" },
         div({ class: "version-area" },
             div({ style: `text-align: center; margin: 3px 0; color: ${ColorConfig.secondaryText};` },
@@ -1828,6 +1838,14 @@ export class SongEditor {
         this._prevBarButton.addEventListener("click", this._whenPrevBarPressed);
         this._nextBarButton.addEventListener("click", this._whenNextBarPressed);
         this._volumeSlider.input.addEventListener("input", this._setVolumeSlider);
+        this._notesTab.addEventListener("click", () => this._showAudioTracks(false));
+        this._audioTab.addEventListener("click", () => this._showAudioTracks(true));
+        // Clicar num canal, embaixo, volta para as notas.
+        this._trackEditor.container.addEventListener("mousedown", () => this._showAudioTracks(false));
+        this._trackEditor.container.addEventListener("touchstart", () => this._showAudioTracks(false));
+        this._audioTrackEditor.onRecordingChanged = (recording: boolean) => { this._audioTab.classList.toggle("recording", recording); };
+        this._audioTrackEditor.linkBarsBelow(this._trackAndMuteContainer, this._muteEditor.container);
+        this._audioTrackEditor.controls.style.display = "none";
         this._zoomInButton.addEventListener("click", this._zoomIn);
         this._zoomOutButton.addEventListener("click", this._zoomOut);
         this._overlapButton.addEventListener("click", this._toggleOverlapMode);
@@ -2348,6 +2366,9 @@ export class SongEditor {
                 case "songRecovery":
                     this.prompt = new SongRecoveryPrompt(this.doc);
                     break;
+                case "audioFiles":
+                    this.prompt = new AudioFilesPrompt(this.doc);
+                    break;
                 case "mySongs":
                     this.prompt = new MySongsPrompt(this.doc);
                     break;
@@ -2501,6 +2522,7 @@ export class SongEditor {
         }
         this._barScrollBar.render();
         this._trackEditor.render();
+        this._audioTrackEditor.render();
         this._muteEditor.render();
 
         this._trackAndMuteContainer.scrollLeft = this.doc.barScrollPos * this.doc.getBarWidth();
@@ -5940,6 +5962,16 @@ export class SongEditor {
         this.refocusStage();
     }
 
+    private _showAudioTracks(show: boolean): void {
+        if (this._audioTrackEditor.visible == show) return;
+        this._audioTrackEditor.setVisible(show);
+        this._audioTrackEditor.controls.style.display = show ? "" : "none";
+        this._audioTab.classList.toggle("active", show);
+        this._notesTab.classList.toggle("active", !show);
+        this._instrumentSettingsArea.classList.toggle("audioEffectsOpen", show);
+        this.refocusStage();
+    }
+
     private _zoomIn = (): void => {
         this.doc.prefs.visibleOctaves = Math.max(1, this.doc.prefs.visibleOctaves - 1);
         this.doc.prefs.save();
@@ -5997,6 +6029,9 @@ export class SongEditor {
                 break;
             case "songRecovery":
                 this._openPrompt("songRecovery");
+                break;
+            case "audioFiles":
+                this._openPrompt("audioFiles");
                 break;
             case "mySongs":
                 this._openPrompt("mySongs");
